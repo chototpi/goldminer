@@ -63,6 +63,15 @@ declare global {
         onIncompletePaymentFound: (payment: unknown) => void,
       ) => Promise<{ user: PiUser; accessToken: string }>;
       createPayment: PiGameSdk["createPayment"];
+      Ads?: {
+        isAdReady: (adType: "interstitial" | "rewarded") => Promise<{ type: "interstitial" | "rewarded"; ready: boolean }>;
+        requestAd: (adType: "interstitial" | "rewarded") => Promise<{ type: "interstitial" | "rewarded"; result: string }>;
+        showAd: (adType: "interstitial" | "rewarded") => Promise<{
+          type: "interstitial" | "rewarded";
+          result: string;
+          adId?: string;
+        }>;
+      };
     };
   }
 }

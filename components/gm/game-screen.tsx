@@ -7,11 +7,10 @@ import { render } from "@/lib/gm/render"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import {
   consumeBooster,
-  EMPTY_BOOSTER_INVENTORY,
   getBoosterInventory,
   GOLD_MINER_BOOSTERS,
   purchaseBooster,
-  type BoosterInventory,
+  showRewardedBoosterAd,
   type GoldMinerBoosterType,
 } from "@/lib/pi-payment"
 import {
@@ -82,9 +81,8 @@ export function GameScreen({
 }) {
   const { sdk, accessToken } = usePiAuth()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [boosterOpen, setBoosterOpen] = useState(false)
-  const [boosterInventory, setBoosterInventory] = useState<BoosterInventory>(EMPTY_BOOSTER_INVENTORY)
-  const [boosterBusy, setBoosterBusy] = useState<GoldMinerBoosterType | null>(null)
+  const [selectedBooster, setSelectedBooster] = useState<GoldMinerBoosterType | null>(null)
+  const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
   const [boosterMessage, setBoosterMessage] = useState("")
   const bonusBombsRef = useRef(bonusBombs)
   bonusBombsRef.current = bonusBombs
@@ -112,51 +110,62 @@ export function GameScreen({
     setHud(snapshotOf(gameRef.current))
   }, [level, seed])
 
-  useEffect(() => {
-    if (!accessToken) return
-    let active = true
-    getBoosterInventory(accessToken)
-      .then((inventory) => { if (active) setBoosterInventory(inventory) })
-      .catch((error) => console.warn("[Gold Miner] Booster inventory unavailable:", error))
-    return () => { active = false }
-  }, [accessToken])
+  const activateBooster = (type: GoldMinerBoosterType) => {
+    if (type === "time_15s") {
+      if (gameRef.current.status !== "playing") {
+        throw new Error("You can only add time while a level is in progress.")
+      }
+      gameRef.current.timeLeft += 15
+    } else if (type === "gold_x2") {
+      if (goldMultiplier >= 2) {
+        throw new Error("2× Gold Rewards is already active for this run.")
+      }
+      onActivateGoldX2()
+    } else if (type === "bomb_1") {
+      gameRef.current.dynamite += 1
+      gameRef.current.boosterBombs += 1
+      onActivateBomb()
+    }
+    setHud(snapshotOf(gameRef.current))
+    setBoosterMessage(`${GOLD_MINER_BOOSTERS[type].label} activated!`)
+    setSelectedBooster(null)
+  }
 
-  const buyBooster = async (type: GoldMinerBoosterType) => {
-    if (!sdk || boosterBusy) return
-    setBoosterBusy(type)
-    setBoosterMessage("Opening Pi payment…")
+  const watchAdForBooster = async () => {
+    if (!selectedBooster || boosterBusy) return
+    setBoosterBusy("ad")
+    setBoosterMessage("Loading rewarded ad…")
     try {
-      await purchaseBooster(sdk, type)
-      const inventory = accessToken ? await getBoosterInventory(accessToken) : boosterInventory
-      setBoosterInventory(inventory)
-      setBoosterMessage("Payment verified. Booster added to your inventory.")
+      // Temporary product decision: trust the Pi SDK's AD_REWARDED result on the client.
+      await showRewardedBoosterAd()
+      activateBooster(selectedBooster)
     } catch (error) {
-      setBoosterMessage(error instanceof Error ? error.message : "Pi payment failed.")
+      setBoosterMessage(error instanceof Error ? error.message : "Rewarded ad was not completed.")
     } finally {
       setBoosterBusy(null)
     }
   }
 
-  const useBooster = async (type: GoldMinerBoosterType) => {
-    if (!accessToken || boosterBusy || boosterInventory[type] < 1) return
-    if (type === "gold_x2" && goldMultiplier >= 2) return
-    setBoosterBusy(type)
-    setBoosterMessage("Verifying Booster…")
+  const payForBooster = async () => {
+    if (!selectedBooster || !sdk || !accessToken || boosterBusy) return
+    const type = selectedBooster
+    setBoosterBusy("payment")
+    setBoosterMessage("Opening Pi payment…")
     try {
-      const quantity = await consumeBooster(accessToken, type)
-      setBoosterInventory((current) => ({ ...current, [type]: quantity }))
-      if (type === "time_15s") {
-        if (gameRef.current.status === "playing") gameRef.current.timeLeft += 15
-      } else if (type === "gold_x2") {
-        onActivateGoldX2()
-      } else if (type === "bomb_1") {
-        gameRef.current.dynamite += 1
-        gameRef.current.boosterBombs += 1
-        onActivateBomb()
+      // Recover a previously completed purchase if the app was interrupted
+      // between Pi completion and the inventory-consume request.
+      let inventory = await getBoosterInventory(accessToken)
+      if (inventory[type] < 1) {
+        await purchaseBooster(sdk, type)
+        inventory = await getBoosterInventory(accessToken)
       }
-      setBoosterMessage(`${GOLD_MINER_BOOSTERS[type].label} activated.`)
+      if (inventory[type] < 1) {
+        throw new Error("Payment completed, but Booster delivery is still pending. Please retry this button; you will not be charged again for the credited item.")
+      }
+      await consumeBooster(accessToken, type)
+      activateBooster(type)
     } catch (error) {
-      setBoosterMessage(error instanceof Error ? error.message : "Unable to use Booster.")
+      setBoosterMessage(error instanceof Error ? error.message : "Pi payment failed.")
     } finally {
       setBoosterBusy(null)
     }
@@ -291,14 +300,6 @@ export function GameScreen({
               </span>
               <button
                 type="button"
-                onClick={() => { setBoosterMessage(""); setBoosterOpen(true) }}
-                aria-label="Open Boosters"
-                className="gm-press rounded-lg border-2 border-[color:var(--gm-line)] bg-accent px-2 py-1 text-xs font-bold text-accent-foreground"
-              >
-                Boosters
-              </button>
-              <button
-                type="button"
                 onClick={() => setPaused((v) => !v)}
                 aria-label={paused ? "Resume game" : "Pause game"}
                 className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary text-foreground"
@@ -346,28 +347,6 @@ export function GameScreen({
             role="img"
           />
 
-          {boosterOpen ? (
-            <div className="absolute inset-2 z-20 flex flex-col gap-3 overflow-y-auto rounded-2xl border-2 border-[color:var(--gm-line)] bg-card/95 p-3 shadow-xl backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Booster shop">
-              <div className="flex items-center justify-between gap-2">
-                <div><h2 className="gm-display text-xl">Boosters</h2><p className="text-[11px] text-foreground/60">Purchase for 0.1 Pi or use an item you own</p></div>
-                <button type="button" onClick={() => setBoosterOpen(false)} className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1 text-sm font-bold">Close</button>
-              </div>
-              {(["time_15s", "gold_x2", "bomb_1"] as GoldMinerBoosterType[]).map((type) => (
-                <div key={type} className="rounded-xl border border-[color:var(--gm-line)] bg-background/80 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><p className="font-bold">{GOLD_MINER_BOOSTERS[type].label}</p><p className="text-xs text-foreground/65">{GOLD_MINER_BOOSTERS[type].description}</p><p className="mt-1 text-xs font-semibold">Owned: {boosterInventory[type]}</p></div>
-                    <div className="flex shrink-0 flex-col gap-1.5">
-                      <button type="button" disabled={!!boosterBusy || !sdk} onClick={() => void buyBooster(type)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50">{boosterBusy === type ? "Processing…" : "Buy · 0.1 Pi"}</button>
-                      <button type="button" disabled={!!boosterBusy || boosterInventory[type] < 1 || (type === "gold_x2" && goldMultiplier >= 2)} onClick={() => void useBooster(type)} className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1.5 text-xs font-bold disabled:opacity-40">Use</button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <div className="rounded-lg bg-secondary/70 p-2 text-xs text-foreground/70">Rewarded Ads are temporarily unavailable until the Pi reward can be verified securely by the server.</div>
-              {boosterMessage ? <p className="text-center text-xs font-semibold" aria-live="polite">{boosterMessage}</p> : null}
-            </div>
-          ) : null}
-
           {paused && outcome === "none" ? (
             <div className="gm-anim-fade-in absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[rgba(28,16,8,0.78)] px-6 text-center">
               <h2 className="gm-display text-2xl">Paused</h2>
@@ -407,12 +386,43 @@ export function GameScreen({
           ) : null}
         </div>
 
-        {/* Controls: hook is dropped by tapping the mine; dynamite remains a dedicated control. */}
-        <div className="flex items-stretch justify-end gap-2">
+        {/* Controls: three Booster buttons occupy the former dedicated hook-control position.
+            Hook dropping remains available by tapping the mine canvas. */}
+        <div className="grid grid-cols-4 items-stretch gap-1.5">
+          <button
+            type="button"
+            onClick={() => { setBoosterMessage(""); setSelectedBooster("time_15s") }}
+            disabled={outcome !== "none"}
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-1 py-2 text-center text-xs font-bold disabled:opacity-40"
+            aria-label="Get 15 extra seconds"
+          >
+            <IconClock className="h-5 w-5" />
+            <span>+15s</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setBoosterMessage(""); setSelectedBooster("gold_x2") }}
+            disabled={outcome !== "none" || goldMultiplier >= 2}
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-primary px-1 py-2 text-center text-xs font-bold text-primary-foreground disabled:opacity-40"
+            aria-label="Get double gold rewards"
+          >
+            <IconSparkle className="h-5 w-5" />
+            <span>Gold ×2</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setBoosterMessage(""); setSelectedBooster("bomb_1") }}
+            disabled={outcome !== "none"}
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-accent px-1 py-2 text-center text-xs font-bold text-accent-foreground disabled:opacity-40"
+            aria-label="Get one extra bomb"
+          >
+            <IconBomb className="h-5 w-5" />
+            <span>+1 Bomb</span>
+          </button>
           <Button
             size="lg"
             variant="accent"
-            className="min-w-28"
+            className="min-w-0 flex-col gap-0 px-1 py-1"
             onPointerDown={(e) => {
               e.preventDefault()
               blast()
@@ -421,13 +431,75 @@ export function GameScreen({
             aria-label={`Throw dynamite, ${hud.dynamite} left`}
           >
             <IconBomb className="h-5 w-5" />
-            <span className="gm-nums">{hud.dynamite}</span>
+            <span className="gm-nums text-xs">{hud.dynamite}</span>
           </Button>
         </div>
         <p className="text-center text-[11px] text-foreground/50">
           Tap the mine or press Down / Space to drop the hook. Press Up to blow up an unwanted load.
         </p>
       </div>
+
+      {boosterMessage && !selectedBooster && !boosterBusy ? (
+        <div className="fixed bottom-5 left-1/2 z-40 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border-2 border-[color:var(--gm-line)] bg-card px-4 py-3 text-center text-sm font-semibold shadow-xl" role="status">
+          {boosterMessage}
+          <button type="button" className="ml-3 underline" onClick={() => setBoosterMessage("")}>OK</button>
+        </div>
+      ) : null}
+
+      {selectedBooster ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6" role="presentation">
+          <section
+            className="w-full max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card p-4 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booster-modal-title"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 id="booster-modal-title" className="gm-display text-xl">{GOLD_MINER_BOOSTERS[selectedBooster].label}</h2>
+                <p className="mt-1 text-xs text-foreground/65">{GOLD_MINER_BOOSTERS[selectedBooster].description}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { if (!boosterBusy) setSelectedBooster(null) }}
+                disabled={!!boosterBusy}
+                className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1 text-sm font-bold disabled:opacity-40"
+                aria-label="Close Booster options"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => void watchAdForBooster()}
+                disabled={!!boosterBusy}
+                className="gm-press flex items-center justify-between rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-left font-bold disabled:opacity-50"
+              >
+                <span className="flex items-center gap-2"><IconPlay className="h-5 w-5" /> Watch Ad</span>
+                <span className="text-xs font-semibold text-foreground/60">Free</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void payForBooster()}
+                disabled={!!boosterBusy || !sdk || !accessToken}
+                className="gm-press flex items-center justify-between rounded-xl border-2 border-[color:var(--gm-line)] bg-primary px-3 py-3 text-left font-bold text-primary-foreground disabled:opacity-50"
+              >
+                <span className="flex items-center gap-2"><IconSparkle className="h-5 w-5" /> Pay with Pi</span>
+                <span className="text-xs font-semibold">0.1 π</span>
+              </button>
+            </div>
+            {boosterBusy ? (
+              <p className="mt-3 text-center text-xs font-semibold" aria-live="polite">
+                {boosterBusy === "ad" ? "Waiting for rewarded ad…" : "Processing Pi payment…"}
+              </p>
+            ) : null}
+            {boosterMessage ? <p className="mt-3 text-center text-xs font-semibold" aria-live="polite">{boosterMessage}</p> : null}
+            <p className="mt-3 text-center text-[10px] text-foreground/50">The game continues while you choose an option.</p>
+          </section>
+        </div>
+      ) : null}
     </main>
   )
 }

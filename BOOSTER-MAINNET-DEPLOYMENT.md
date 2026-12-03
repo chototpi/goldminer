@@ -10,7 +10,7 @@ This update uses the official Pi Browser SDK directly. It does not use SDKLite o
 | `gold_x2` | 0.1 Pi | Doubles gold points for the remainder of the current run, including later levels |
 | `bomb_1` | 0.1 Pi | Adds one dynamite to the current run inventory; unused Booster bombs carry across levels in that run |
 
-Rewarded Ads are intentionally unavailable in this release. No ad callback or client-side flag can credit a Booster. Re-enable ads only after a trusted Pi-side reward verification path is available and implemented on the backend.
+Rewarded Ads use the official Pi SDK flow (`isAdReady` → `requestAd` when needed → `showAd`). Per the current product decision, the frontend temporarily trusts `AD_REWARDED` and applies the selected Booster immediately, even when Pi does not return `adId`. This is a deliberate security trade-off: a modified client can spoof the result. Before Booster rewards have meaningful economic value, replace this temporary behavior with backend verification of `adId` and Pi's rewarded-ad status.
 
 ## Deployment order
 
@@ -25,7 +25,7 @@ No Votely tables are altered.
 
 ### 2. Backend
 
-Deploy `backend/server.js` as the updated version of the existing shared Node backend. Keep the current `.env` values. The Booster endpoints reuse the existing `VOTELY_API_KEY` to call Pi Platform API; do not put that key in the frontend or create a public `NEXT_PUBLIC_` variable for it.
+Deploy `backend/server.js` as the updated version of the existing shared Node backend. Keep the current `.env` values and confirm `GOLDMINER_API_KEY` is configured on the backend before deploying. The Booster endpoints use this dedicated key to call Pi Platform API. Keep `VOTELY_API_KEY` unchanged for Votely. Do not put either server key in the frontend or create a public `NEXT_PUBLIC_` variable for them.
 
 New routes:
 
@@ -54,14 +54,15 @@ The app initializes Pi SDK with `sandbox: false` and authenticates with `usernam
 - Payment IDs are unique in the transaction table. Completion locks the purchase row and credits inventory in the same database transaction, preventing duplicate grants on callback retries.
 - Booster consumption is also performed server-side in a database transaction, so the client cannot spend inventory it does not own.
 - Incomplete Pi payments are passed through the same approve/complete verification path during authentication or when Pi SDK reports an incomplete payment.
-- Opening the Booster panel does not pause the game. Hook drop remains available by tapping the mine canvas (or Down/Space); the separate Drop Hook button has been removed.
+- The three Booster buttons (+15s, Gold ×2, +1 Bomb) replace the old Drop Hook button in the bottom control row. Each opens a modal with exactly two options: Watch Ad or Pay 0.1 Pi. The selected Booster is applied immediately after a successful ad result or completed Pi payment. Opening the modal does not pause the game. Hook drop remains available by tapping the mine canvas (or Down/Space); the separate Drop Hook button has been removed. The existing dynamite throw control remains available.
 
 ## Validation performed for this source package
 
 - `node --check backend/server.js`: passed.
-- TypeScript/TSX syntax transpilation: passed.
-- Gold score engine smoke test: x1 and x2 gold scoring passed.
-- Full Next.js build was not run in this environment because dependencies are not installed and package registry access was unavailable. Run `pnpm install` and `pnpm build` locally or in Vercel before production deployment.
+- `node --check backend/server.js`: passed.
+- TypeScript/TSX syntax transpilation for the changed Booster/auth files: passed.
+- Rewarded ad flow follows Pi SDK `isAdReady` → `requestAd` → `showAd`; only `AD_REWARDED` grants the selected Booster under the temporary client-trust policy.
+- Full Next.js typecheck/build was not completed because frontend dependencies (including React type packages) are not installed in this environment. Run `pnpm install` and `pnpm build` locally or in Vercel before production deployment.
 
 ## Production checklist
 

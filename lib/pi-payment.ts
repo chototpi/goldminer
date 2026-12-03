@@ -142,3 +142,38 @@ export async function recoverIncompleteBoosterPayment(
   );
   return Boolean(data?.success && data.granted);
 }
+
+
+/**
+ * Rewarded ad flow for the current temporary product policy.
+ * The game trusts the Pi SDK's AD_REWARDED client result and grants immediately.
+ * This is intentionally client-trusted and can be spoofed; switch to backend
+ * adId verification before treating ad rewards as secure or economically valuable.
+ */
+export async function showRewardedBoosterAd(): Promise<void> {
+  const ads = window.Pi?.Ads;
+  if (!ads) {
+    throw new Error("Pi rewarded ads are not available in this Pi Browser version.");
+  }
+
+  const readiness = await ads.isAdReady("rewarded");
+  if (!readiness.ready) {
+    const requested = await ads.requestAd("rewarded");
+    if (requested.result !== "AD_LOADED") {
+      throw new Error("A rewarded ad is not available right now. Please try again later.");
+    }
+  }
+
+  const result = await ads.showAd("rewarded");
+  if (result.result !== "AD_REWARDED") {
+    const messages: Record<string, string> = {
+      AD_CLOSED: "The ad was closed before the reward was completed.",
+      AD_DISPLAY_ERROR: "The rewarded ad could not be displayed.",
+      AD_NETWORK_ERROR: "Pi Ads network error. Please try again.",
+      AD_NOT_AVAILABLE: "No rewarded ad is available right now.",
+      ADS_NOT_SUPPORTED: "Please update Pi Browser to use rewarded ads.",
+      USER_UNAUTHENTICATED: "Please sign in to Pi Network again.",
+    };
+    throw new Error(messages[result.result] || "Rewarded ad was not completed.");
+  }
+}
