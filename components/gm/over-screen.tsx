@@ -1,6 +1,6 @@
 "use client"
 
-import { formatScore, planFor, type GameRecord } from "@/lib/gm/data"
+import { formatScore, type GameRecord } from "@/lib/gm/data"
 import {
   Button,
   Card,
@@ -20,6 +20,7 @@ export function OverScreen({
   newBestLevel,
   onPlayAgain,
   onHome,
+  submissionStatus = "idle",
 }: {
   level: number
   score: number
@@ -28,8 +29,8 @@ export function OverScreen({
   newBestLevel: boolean
   onPlayAgain: () => void
   onHome: () => void
+  submissionStatus?: "idle" | "saving" | "saved" | "failed"
 }) {
-  const plan = planFor(level)
   return (
     <main className="gm-app-bg gm-safe-top gm-safe-bottom min-h-[100dvh]">
       <div className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 pb-8 pt-10">
@@ -37,8 +38,7 @@ export function OverScreen({
           <GoldMinerLogo className="h-16 w-16" />
           <h1 className="gm-display text-3xl">Mine closed</h1>
           <p className="max-w-xs text-pretty text-sm text-foreground/75">
-            You came up short of level {level}&apos;s target of {formatScore(plan.target)}. The lift is back at the
-            surface — try a fresh shaft.
+            Your run has ended at Level {level}. The lift is back at the surface — try a fresh shaft.
           </p>
           {newBestScore || newBestLevel ? (
             <Pill tone="gold" className="gm-anim-pop px-3 py-1.5 text-sm">
@@ -58,6 +58,12 @@ export function OverScreen({
             <p className="gm-nums mt-1 text-sm text-foreground/70">Level reached: {level}</p>
           </div>
         </Card>
+
+        <p className="text-center text-xs font-semibold" aria-live="polite">
+          {submissionStatus === "saving" ? "Saving your score to the leaderboard…" : null}
+          {submissionStatus === "saved" ? "Your score and reached level were saved to the leaderboard." : null}
+          {submissionStatus === "failed" ? "Your score could not be submitted. Please check your connection and contact support before leaving this screen." : null}
+        </p>
 
         <div className="gm-anim-fade-up gm-delay-1 flex gap-2">
           <StatTile

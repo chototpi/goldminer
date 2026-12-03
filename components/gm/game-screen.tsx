@@ -16,9 +16,11 @@ import {
 import {
   Button,
   IconArrowDown,
+  IconArrowRight,
   IconBomb,
   IconClock,
   IconPause,
+  IconLogOut,
   IconPlay,
   IconSparkle,
   IconTarget,
@@ -72,7 +74,7 @@ export function GameScreen({
   seed: number
   onCleared: (levelScore: number) => void
   onFailed: (levelScore: number) => void
-  onQuit: () => void
+  onQuit: (levelScore: number) => void
   goldMultiplier: number
   onActivateGoldX2: () => void
   bombsRemaining: number
@@ -89,6 +91,7 @@ export function GameScreen({
   const gameRef = useRef<GameState>(createGame(level, seed, bombsRemaining))
   const [hud, setHud] = useState<Snapshot>(() => snapshotOf(gameRef.current))
   const [paused, setPaused] = useState(false)
+  const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [outcome, setOutcome] = useState<"none" | "cleared" | "over">("none")
   const pausedRef = useRef(false)
   const doneRef = useRef(false)
@@ -172,6 +175,27 @@ export function GameScreen({
     }
   }
 
+  const goToNextLevel = useCallback(() => {
+    const state = gameRef.current
+    if (doneRef.current || state.status !== "playing" || state.score < state.plan.target) return
+    doneRef.current = true
+    state.status = "cleared"
+    state.timeLeft = Math.max(0, state.timeLeft)
+    state.banner = "Level Complete!"
+    state.bannerLife = 1.2
+    setOutcome("cleared")
+    setPaused(true)
+    // Move on immediately; remaining time is intentionally not carried forward.
+    clearedRef.current(state.score)
+  }, [])
+
+  const confirmExit = useCallback(() => {
+    if (doneRef.current) return
+    doneRef.current = true
+    setShowExitConfirm(false)
+    onQuit(gameRef.current.score)
+  }, [onQuit])
+
   /* --------------------------- animation loop --------------------------- */
   useEffect(() => {
     const canvas = canvasRef.current
@@ -254,13 +278,13 @@ export function GameScreen({
         e.preventDefault()
         blast()
       } else if (e.key === "Escape" || e.key === "p" || e.key === "P") {
-        if (selectedBooster) return
+        if (selectedBooster || showExitConfirm) return
         setPaused((v) => !v)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [drop, blast, selectedBooster])
+  }, [drop, blast, selectedBooster, showExitConfirm])
 
   useEffect(() => {
     const onHide = () => {
@@ -299,14 +323,37 @@ export function GameScreen({
                 <IconClock className="h-4 w-4" />
                 {formatTime(hud.timeLeft)}
               </span>
-              <button
-                type="button"
-                onClick={() => setPaused((v) => !v)}
-                aria-label={paused ? "Resume game" : "Pause game"}
-                className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary text-foreground"
-              >
-                {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPaused((v) => !v)}
+                  disabled={outcome !== "none" || showExitConfirm}
+                  aria-label={paused ? "Resume game" : "Pause game"}
+                  className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary text-foreground disabled:opacity-40"
+                >
+                  {paused ? <IconPlay className="h-4 w-4" /> : <IconPause className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={goToNextLevel}
+                  disabled={outcome !== "none" || hud.score < hud.target || showExitConfirm}
+                  aria-label="Go to next level"
+                  title={hud.score >= hud.target ? "Next level" : "Reach the target to unlock"}
+                  className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-primary text-primary-foreground disabled:opacity-35 disabled:grayscale"
+                >
+                  <IconArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPaused(true); setShowExitConfirm(true) }}
+                  disabled={outcome !== "none" || showExitConfirm}
+                  aria-label="Exit game"
+                  title="Exit game and save score"
+                  className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-destructive text-primary-foreground disabled:opacity-40"
+                >
+                  <IconLogOut className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -357,8 +404,9 @@ export function GameScreen({
                   <IconPlay className="h-4 w-4" />
                   Resume
                 </Button>
-                <Button variant="outline" onClick={onQuit}>
-                  Give up
+                <Button variant="outline" onClick={() => setShowExitConfirm(true)}>
+                  <IconLogOut className="h-4 w-4" />
+                  Exit game
                 </Button>
               </div>
             </div>
@@ -444,6 +492,22 @@ export function GameScreen({
         <div className="fixed bottom-5 left-1/2 z-40 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border-2 border-[color:var(--gm-line)] bg-card px-4 py-3 text-center text-sm font-semibold shadow-xl" role="status">
           {boosterMessage}
           <button type="button" className="ml-3 underline" onClick={() => setBoosterMessage("")}>OK</button>
+        </div>
+      ) : null}
+
+      {showExitConfirm ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 px-4 py-6" role="presentation">
+          <section className="w-full max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card p-5 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="exit-game-title">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+              <IconLogOut className="h-5 w-5" />
+            </div>
+            <h2 id="exit-game-title" className="gm-display text-2xl">Exit this game?</h2>
+            <p className="mt-2 text-sm text-foreground/70">Your current Gold ({formatScore(total)}) and reached Level {hud.level} will be submitted and saved to the leaderboard. This run will end.</p>
+            <div className="mt-5 flex gap-2">
+              <Button className="flex-1" variant="outline" onClick={() => { setShowExitConfirm(false); setPaused(false) }}>Keep playing</Button>
+              <Button className="flex-1" variant="accent" onClick={confirmExit}>Exit & Save</Button>
+            </div>
+          </section>
         </div>
       ) : null}
 
