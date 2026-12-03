@@ -46,8 +46,11 @@ export interface Spark {
 export interface GameState {
   plan: LevelPlan
   score: number
+  goldMultiplier: number
   timeLeft: number
   dynamite: number
+  baseDynamite: number
+  boosterBombs: number
   fastGrabs: number
   angle: number
   dir: 1 | -1
@@ -65,13 +68,16 @@ export interface GameState {
   bannerLife: number
 }
 
-export function createGame(level: number, seed: number): GameState {
+export function createGame(level: number, seed: number, bonusBombs = 0): GameState {
   const plan = planFor(level)
   return {
     plan,
     score: 0,
+    goldMultiplier: 1,
     timeLeft: plan.seconds,
-    dynamite: plan.dynamite,
+    dynamite: plan.dynamite + Math.max(0, Math.floor(bonusBombs)),
+    baseDynamite: plan.dynamite,
+    boosterBombs: Math.max(0, Math.floor(bonusBombs)),
     fastGrabs: 0,
     angle: 0,
     dir: 1,
@@ -124,6 +130,8 @@ export function throwDynamite(s: GameState) {
   if (s.phase !== "pull" || !s.grabbed) return
   const tip = clawTip(s)
   s.dynamite -= 1
+  if (s.baseDynamite > 0) s.baseDynamite -= 1
+  else if (s.boosterBombs > 0) s.boosterBombs -= 1
   s.grabbed.gone = true
   s.grabbed = null
   s.phase = "recoil"
@@ -159,8 +167,9 @@ function collect(s: GameState, item: MineItem) {
     const outcome = rollBag(s.rng)
     if (outcome === "bonus") {
       const bonus = 150 + Math.round(s.rng() * 350)
-      s.score += bonus
-      pushFloater(s, tip.x, tip.y + 8, `+${bonus}`, "gold")
+      const earned = bonus * s.goldMultiplier
+      s.score += earned
+      pushFloater(s, tip.x, tip.y + 8, `+${earned}`, "gold")
       burst(s, tip.x, tip.y, "gold", 14)
     } else if (outcome === "power") {
       s.fastGrabs = 3
@@ -173,13 +182,15 @@ function collect(s: GameState, item: MineItem) {
     return
   }
 
-  s.score += item.points
+  const isGold = item.kind === "gold_small" || item.kind === "gold_med" || item.kind === "gold_large"
+  const earned = item.points * (isGold ? s.goldMultiplier : 1)
+  s.score += earned
   if (item.kind === "diamond" || item.kind === "gold_large" || item.carries) {
     s.shake = Math.max(s.shake, 5)
     burst(s, tip.x, tip.y, item.kind === "diamond" ? "gem" : "gold", 18)
-    pushFloater(s, tip.x, tip.y + 8, `+${item.points}`, item.kind === "diamond" ? "gem" : "gold")
+    pushFloater(s, tip.x, tip.y + 8, `+${earned}`, item.kind === "diamond" ? "gem" : "gold")
   } else {
-    pushFloater(s, tip.x, tip.y + 8, `+${item.points}`, item.points >= 100 ? "gold" : "bad")
+    pushFloater(s, tip.x, tip.y + 8, `+${earned}`, earned >= 100 ? "gold" : "bad")
   }
 }
 

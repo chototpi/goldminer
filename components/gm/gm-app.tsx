@@ -14,7 +14,7 @@ function newSeed() {
 }
 
 function GoldMiner() {
-  const { ready, storageTrouble, record, submitRun, submissionStatus } = useGm()
+  const { ready, storageTrouble, record, submitRun } = useGm()
   const [screen, setScreen] = useState<Screen>("start")
   const [level, setLevel] = useState(1)
   const [seed, setSeed] = useState(() => newSeed())
@@ -22,12 +22,16 @@ function GoldMiner() {
   const [finalScore, setFinalScore] = useState(0)
   const [beatScore, setBeatScore] = useState(false)
   const [beatLevel, setBeatLevel] = useState(false)
+  const [goldMultiplier, setGoldMultiplier] = useState(1)
+  const [bonusBombs, setBonusBombs] = useState(0)
   const bestsRef = useRef(record)
   bestsRef.current = record
 
   const startRun = useCallback(() => {
     setLevel(1)
     setCarry(0)
+    setGoldMultiplier(1)
+    setBonusBombs(0)
     setSeed(newSeed())
     setScreen("play")
   }, [])
@@ -69,6 +73,11 @@ function GoldMiner() {
           onCleared={handleCleared}
           onFailed={handleFailed}
           onQuit={handleQuit}
+          goldMultiplier={goldMultiplier}
+          onActivateGoldX2={() => setGoldMultiplier(2)}
+          bonusBombs={bonusBombs}
+          onActivateBomb={() => setBonusBombs((count) => count + 1)}
+          onUseBoosterBomb={() => setBonusBombs((count) => Math.max(0, count - 1))}
         />
       ) : null}
       {screen === "over" ? (
@@ -78,7 +87,6 @@ function GoldMiner() {
           record={record}
           newBestScore={beatScore}
           newBestLevel={beatLevel}
-          submissionStatus={submissionStatus}
           onPlayAgain={startRun}
           onHome={() => setScreen("start")}
         />

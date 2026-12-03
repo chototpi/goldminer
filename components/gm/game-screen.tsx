@@ -4,6 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { FIELD_H, FIELD_W, formatScore, formatTime } from "@/lib/gm/data"
 import { createGame, dropHook, step, throwDynamite, type GameState } from "@/lib/gm/engine"
 import { render } from "@/lib/gm/render"
+import { usePiAuth } from "@/contexts/pi-auth-context"
+import {
+  consumeBooster,
+  EMPTY_BOOSTER_INVENTORY,
+  getBoosterInventory,
+  GOLD_MINER_BOOSTERS,
+  purchaseBooster,
+  type BoosterInventory,
+  type GoldMinerBoosterType,
+} from "@/lib/pi-payment"
 import {
   Button,
   IconArrowDown,
@@ -23,6 +33,7 @@ interface Snapshot {
   timeLeft: number
   dynamite: number
   fastGrabs: number
+  goldMultiplier: number
   level: number
   canDrop: boolean
   hasLoad: boolean
@@ -36,6 +47,7 @@ function snapshotOf(s: GameState): Snapshot {
     timeLeft: s.timeLeft,
     dynamite: s.dynamite,
     fastGrabs: s.fastGrabs,
+    goldMultiplier: s.goldMultiplier,
     level: s.plan.level,
     canDrop: s.phase === "swing" && s.status === "playing",
     hasLoad: s.phase === "pull" && !!s.grabbed,
@@ -50,6 +62,11 @@ export function GameScreen({
   onCleared,
   onFailed,
   onQuit,
+  goldMultiplier,
+  onActivateGoldX2,
+  bonusBombs,
+  onActivateBomb,
+  onUseBoosterBomb,
 }: {
   level: number
   carryScore: number
@@ -57,9 +74,21 @@ export function GameScreen({
   onCleared: (levelScore: number) => void
   onFailed: (levelScore: number) => void
   onQuit: () => void
+  goldMultiplier: number
+  onActivateGoldX2: () => void
+  bonusBombs: number
+  onActivateBomb: () => void
+  onUseBoosterBomb: () => void
 }) {
+  const { sdk, accessToken } = usePiAuth()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const gameRef = useRef<GameState>(createGame(level, seed))
+  const [boosterOpen, setBoosterOpen] = useState(false)
+  const [boosterInventory, setBoosterInventory] = useState<BoosterInventory>(EMPTY_BOOSTER_INVENTORY)
+  const [boosterBusy, setBoosterBusy] = useState<GoldMinerBoosterType | null>(null)
+  const [boosterMessage, setBoosterMessage] = useState("")
+  const bonusBombsRef = useRef(bonusBombs)
+  bonusBombsRef.current = bonusBombs
+  const gameRef = useRef<GameState>(createGame(level, seed, bonusBombs))
   const [hud, setHud] = useState<Snapshot>(() => snapshotOf(gameRef.current))
   const [paused, setPaused] = useState(false)
   const [outcome, setOutcome] = useState<"none" | "cleared" | "over">("none")
@@ -70,16 +99,68 @@ export function GameScreen({
 
   clearedRef.current = onCleared
   failedRef.current = onFailed
+  gameRef.current.goldMultiplier = goldMultiplier
   pausedRef.current = paused || outcome !== "none"
 
   // fresh level whenever the level or seed changes
   useEffect(() => {
-    gameRef.current = createGame(level, seed)
+    gameRef.current = createGame(level, seed, bonusBombsRef.current)
     doneRef.current = false
     setOutcome("none")
     setPaused(false)
+    gameRef.current.goldMultiplier = goldMultiplier
     setHud(snapshotOf(gameRef.current))
   }, [level, seed])
+
+  useEffect(() => {
+    if (!accessToken) return
+    let active = true
+    getBoosterInventory(accessToken)
+      .then((inventory) => { if (active) setBoosterInventory(inventory) })
+      .catch((error) => console.warn("[Gold Miner] Booster inventory unavailable:", error))
+    return () => { active = false }
+  }, [accessToken])
+
+  const buyBooster = async (type: GoldMinerBoosterType) => {
+    if (!sdk || boosterBusy) return
+    setBoosterBusy(type)
+    setBoosterMessage("Opening Pi payment…")
+    try {
+      await purchaseBooster(sdk, type)
+      const inventory = accessToken ? await getBoosterInventory(accessToken) : boosterInventory
+      setBoosterInventory(inventory)
+      setBoosterMessage("Payment verified. Booster added to your inventory.")
+    } catch (error) {
+      setBoosterMessage(error instanceof Error ? error.message : "Pi payment failed.")
+    } finally {
+      setBoosterBusy(null)
+    }
+  }
+
+  const useBooster = async (type: GoldMinerBoosterType) => {
+    if (!accessToken || boosterBusy || boosterInventory[type] < 1) return
+    if (type === "gold_x2" && goldMultiplier >= 2) return
+    setBoosterBusy(type)
+    setBoosterMessage("Verifying Booster…")
+    try {
+      const quantity = await consumeBooster(accessToken, type)
+      setBoosterInventory((current) => ({ ...current, [type]: quantity }))
+      if (type === "time_15s") {
+        if (gameRef.current.status === "playing") gameRef.current.timeLeft += 15
+      } else if (type === "gold_x2") {
+        onActivateGoldX2()
+      } else if (type === "bomb_1") {
+        gameRef.current.dynamite += 1
+        gameRef.current.boosterBombs += 1
+        onActivateBomb()
+      }
+      setBoosterMessage(`${GOLD_MINER_BOOSTERS[type].label} activated.`)
+    } catch (error) {
+      setBoosterMessage(error instanceof Error ? error.message : "Unable to use Booster.")
+    } finally {
+      setBoosterBusy(null)
+    }
+  }
 
   /* --------------------------- animation loop --------------------------- */
   useEffect(() => {
@@ -148,8 +229,12 @@ export function GameScreen({
 
   const blast = useCallback(() => {
     if (pausedRef.current) return
-    throwDynamite(gameRef.current)
-  }, [])
+    const state = gameRef.current
+    const hadBaseBomb = state.baseDynamite > 0
+    const before = state.dynamite
+    throwDynamite(state)
+    if (state.dynamite < before && !hadBaseBomb) onUseBoosterBomb()
+  }, [onUseBoosterBomb])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -206,6 +291,14 @@ export function GameScreen({
               </span>
               <button
                 type="button"
+                onClick={() => { setBoosterMessage(""); setBoosterOpen(true) }}
+                aria-label="Open Boosters"
+                className="gm-press rounded-lg border-2 border-[color:var(--gm-line)] bg-accent px-2 py-1 text-xs font-bold text-accent-foreground"
+              >
+                Boosters
+              </button>
+              <button
+                type="button"
                 onClick={() => setPaused((v) => !v)}
                 aria-label={paused ? "Resume game" : "Pause game"}
                 className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary text-foreground"
@@ -221,6 +314,9 @@ export function GameScreen({
               <p className="gm-display gm-nums text-2xl leading-none text-primary">{formatScore(hud.score)}</p>
             </div>
             <div className="flex items-center gap-2">
+              {hud.goldMultiplier > 1 ? (
+                <span className="rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">Gold ×2</span>
+              ) : null}
               {hud.fastGrabs > 0 ? (
                 <span className="gm-anim-pop flex items-center gap-1 rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-accent-foreground">
                   <IconSparkle className="h-3 w-3" />
@@ -249,6 +345,28 @@ export function GameScreen({
             aria-label="Mine shaft. Tap to drop the hook."
             role="img"
           />
+
+          {boosterOpen ? (
+            <div className="absolute inset-2 z-20 flex flex-col gap-3 overflow-y-auto rounded-2xl border-2 border-[color:var(--gm-line)] bg-card/95 p-3 shadow-xl backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Booster shop">
+              <div className="flex items-center justify-between gap-2">
+                <div><h2 className="gm-display text-xl">Boosters</h2><p className="text-[11px] text-foreground/60">Purchase for 0.1 Pi or use an item you own</p></div>
+                <button type="button" onClick={() => setBoosterOpen(false)} className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1 text-sm font-bold">Close</button>
+              </div>
+              {(["time_15s", "gold_x2", "bomb_1"] as GoldMinerBoosterType[]).map((type) => (
+                <div key={type} className="rounded-xl border border-[color:var(--gm-line)] bg-background/80 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="font-bold">{GOLD_MINER_BOOSTERS[type].label}</p><p className="text-xs text-foreground/65">{GOLD_MINER_BOOSTERS[type].description}</p><p className="mt-1 text-xs font-semibold">Owned: {boosterInventory[type]}</p></div>
+                    <div className="flex shrink-0 flex-col gap-1.5">
+                      <button type="button" disabled={!!boosterBusy || !sdk} onClick={() => void buyBooster(type)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50">{boosterBusy === type ? "Processing…" : "Buy · 0.1 Pi"}</button>
+                      <button type="button" disabled={!!boosterBusy || boosterInventory[type] < 1 || (type === "gold_x2" && goldMultiplier >= 2)} onClick={() => void useBooster(type)} className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1.5 text-xs font-bold disabled:opacity-40">Use</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div className="rounded-lg bg-secondary/70 p-2 text-xs text-foreground/70">Rewarded Ads are temporarily unavailable until the Pi reward can be verified securely by the server.</div>
+              {boosterMessage ? <p className="text-center text-xs font-semibold" aria-live="polite">{boosterMessage}</p> : null}
+            </div>
+          ) : null}
 
           {paused && outcome === "none" ? (
             <div className="gm-anim-fade-in absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[rgba(28,16,8,0.78)] px-6 text-center">
@@ -289,23 +407,12 @@ export function GameScreen({
           ) : null}
         </div>
 
-        {/* Controls */}
-        <div className="flex items-stretch gap-2">
-          <Button
-            size="lg"
-            className="flex-1"
-            onPointerDown={(e) => {
-              e.preventDefault()
-              drop()
-            }}
-            disabled={!hud.canDrop}
-          >
-            <IconArrowDown className="h-5 w-5" />
-            Drop hook
-          </Button>
+        {/* Controls: hook is dropped by tapping the mine; dynamite remains a dedicated control. */}
+        <div className="flex items-stretch justify-end gap-2">
           <Button
             size="lg"
             variant="accent"
+            className="min-w-28"
             onPointerDown={(e) => {
               e.preventDefault()
               blast()
@@ -318,7 +425,7 @@ export function GameScreen({
           </Button>
         </div>
         <p className="text-center text-[11px] text-foreground/50">
-          Tap the mine or press Down / Space to drop. Press Up to blow up an unwanted load.
+          Tap the mine or press Down / Space to drop the hook. Press Up to blow up an unwanted load.
         </p>
       </div>
     </main>

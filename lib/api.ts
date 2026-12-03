@@ -32,6 +32,7 @@ export interface ApiError<T = unknown> extends Error {
 }
 
 let authToken: string | null = null;
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://chototpi.site/register-backend").replace(/\/$/, "");
 
 const defaultHeaders: Record<string, string> = {
   "Content-Type": "application/json",
@@ -41,13 +42,14 @@ const request = async <T = any>(
   url: string,
   init: RequestInit = {}
 ): Promise<FetchResponse<T>> => {
+  const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
   const headers: Record<string, string> = {
     ...defaultHeaders,
-    ...(authToken ? { Authorization: authToken } : {}),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     ...(init.headers as Record<string, string> | undefined),
   };
 
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(targetUrl, { ...init, headers });
 
   const contentType = response.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");
@@ -104,6 +106,6 @@ export const api = {
     }),
 };
 
-export const setApiAuthToken = (token: string) => {
+export const setApiAuthToken = (token: string | null) => {
   authToken = token;
 };

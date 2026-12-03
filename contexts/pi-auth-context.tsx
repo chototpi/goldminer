@@ -8,6 +8,8 @@ import React, {
   type ReactNode,
 } from "react";
 import { PI_NETWORK_CONFIG } from "@/lib/system-config";
+import { setApiAuthToken } from "@/lib/api";
+import { recoverIncompleteBoosterPayment } from "@/lib/pi-payment";
 
 export interface PiUser {
   uid: string;
@@ -20,8 +22,20 @@ export interface PiUserStateRecord {
   version: number;
 }
 
+export interface PiPaymentCallbacks {
+  onReadyForServerApproval: (paymentId: string) => void | Promise<void>;
+  onReadyForServerCompletion: (paymentId: string, txid: string) => void | Promise<void>;
+  onCancel: (paymentId: string) => void;
+  onError: (error: Error, payment?: unknown) => void;
+}
+
 export interface PiGameSdk {
   user: PiUser;
+  accessToken: string;
+  createPayment: (
+    payment: { amount: number; memo: string; metadata: Record<string, unknown> },
+    callbacks: PiPaymentCallbacks,
+  ) => void;
   state: {
     get: (key: string) => Promise<PiUserStateRecord | null>;
     set: (key: string, blob: Record<string, unknown>) => Promise<void>;
@@ -33,8 +47,8 @@ interface PiAuthContextType {
   authMessage: string;
   hasError: boolean;
   user: PiUser | null;
-  accessToken: string | null;
   sdk: PiGameSdk | null;
+  accessToken: string | null;
   reinitialize: () => Promise<void>;
 }
 
@@ -48,6 +62,7 @@ declare global {
         scopes: string[],
         onIncompletePaymentFound: (payment: unknown) => void,
       ) => Promise<{ user: PiUser; accessToken: string }>;
+      createPayment: PiGameSdk["createPayment"];
     };
   }
 }
@@ -107,8 +122,8 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
   const [authMessage, setAuthMessage] = useState("Preparing Pi Network sign-in…");
   const [hasError, setHasError] = useState(false);
   const [user, setUser] = useState<PiUser | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sdk, setSdk] = useState<PiGameSdk | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
 
   const initialize = async () => {
     setHasError(false);
@@ -116,6 +131,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     setSdk(null);
     setUser(null);
     setAccessToken(null);
+    setApiAuthToken(null);
 
     try {
       setAuthMessage("Loading Pi SDK…");
@@ -130,12 +146,24 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
       });
 
       setAuthMessage("Please approve Pi sign-in…");
+      let authenticatedAccessToken: string | null = null;
+      let incompletePayment: unknown = null;
+      const handleIncompletePayment = (payment: unknown) => {
+        if (!authenticatedAccessToken) {
+          incompletePayment = payment;
+          return;
+        }
+        void recoverIncompleteBoosterPayment(authenticatedAccessToken, payment)
+          .then((recovered) => {
+            if (!recovered) console.warn("[Gold Miner] An incomplete Pi payment needs manual review.");
+          })
+          .catch((recoveryError) => {
+            console.error("[Gold Miner] Could not recover incomplete Pi payment:", recoveryError);
+          });
+      };
       const auth = await window.Pi.authenticate(
-        ["username"],
-        (payment) => {
-          // No payment flow is used by Gold Miner at this time.
-          console.warn("[Gold Miner] Incomplete Pi payment received:", payment);
-        },
+        ["username", "payments"],
+        handleIncompletePayment,
       );
 
       if (!auth?.user?.uid) {
@@ -147,10 +175,19 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
         username: auth.user.username || "Miner",
       };
 
-      setUser(authenticatedUser);
+      if (!auth.accessToken || typeof auth.accessToken !== "string") {
+        throw new Error("Pi sign-in did not return an access token.");
+      }
+
+      authenticatedAccessToken = auth.accessToken;
+      setApiAuthToken(auth.accessToken);
+      if (incompletePayment) handleIncompletePayment(incompletePayment);
       setAccessToken(auth.accessToken);
+      setUser(authenticatedUser);
       setSdk({
         user: authenticatedUser,
+        accessToken: auth.accessToken,
+        createPayment: window.Pi.createPayment.bind(window.Pi),
         state: createUserState(authenticatedUser.uid),
       });
       setIsAuthenticated(true);
@@ -175,8 +212,8 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     authMessage,
     hasError,
     user,
-    accessToken,
     sdk,
+    accessToken,
     reinitialize: initialize,
   };
 

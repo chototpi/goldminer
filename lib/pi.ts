@@ -1,4 +1,4 @@
 // Gold Miner uses the official Pi Browser SDK directly.
-// Authentication and the per-user local game-save adapter are implemented in
-// contexts/pi-auth-context.tsx. No App Studio SDKLite adapter is used.
+// Authentication, Mainnet payments, and payment recovery are implemented in
+// contexts/pi-auth-context.tsx and lib/pi-payment.ts.
 export {};
