@@ -63,9 +63,9 @@ export function GameScreen({
   onQuit,
   goldMultiplier,
   onActivateGoldX2,
-  bonusBombs,
+  bombsRemaining,
   onActivateBomb,
-  onUseBoosterBomb,
+  onUseBomb,
 }: {
   level: number
   carryScore: number
@@ -75,18 +75,18 @@ export function GameScreen({
   onQuit: () => void
   goldMultiplier: number
   onActivateGoldX2: () => void
-  bonusBombs: number
+  bombsRemaining: number
   onActivateBomb: () => void
-  onUseBoosterBomb: () => void
+  onUseBomb: () => void
 }) {
   const { sdk, accessToken } = usePiAuth()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [selectedBooster, setSelectedBooster] = useState<GoldMinerBoosterType | null>(null)
   const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
   const [boosterMessage, setBoosterMessage] = useState("")
-  const bonusBombsRef = useRef(bonusBombs)
-  bonusBombsRef.current = bonusBombs
-  const gameRef = useRef<GameState>(createGame(level, seed, bonusBombs))
+  const bombsRemainingRef = useRef(bombsRemaining)
+  bombsRemainingRef.current = bombsRemaining
+  const gameRef = useRef<GameState>(createGame(level, seed, bombsRemaining))
   const [hud, setHud] = useState<Snapshot>(() => snapshotOf(gameRef.current))
   const [paused, setPaused] = useState(false)
   const [outcome, setOutcome] = useState<"none" | "cleared" | "over">("none")
@@ -102,7 +102,7 @@ export function GameScreen({
 
   // fresh level whenever the level or seed changes
   useEffect(() => {
-    gameRef.current = createGame(level, seed, bonusBombsRef.current)
+    gameRef.current = createGame(level, seed, bombsRemainingRef.current)
     doneRef.current = false
     setOutcome("none")
     setPaused(false)
@@ -239,11 +239,10 @@ export function GameScreen({
   const blast = useCallback(() => {
     if (pausedRef.current) return
     const state = gameRef.current
-    const hadBaseBomb = state.baseDynamite > 0
     const before = state.dynamite
     throwDynamite(state)
-    if (state.dynamite < before && !hadBaseBomb) onUseBoosterBomb()
-  }, [onUseBoosterBomb])
+    if (state.dynamite < before) onUseBomb()
+  }, [onUseBomb])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

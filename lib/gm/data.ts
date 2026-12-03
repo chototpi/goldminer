@@ -73,8 +73,8 @@ export function planFor(level: number): LevelPlan {
   return {
     level: n,
     target: 600 + Math.round(260 * (n - 1) * (1 + (n - 1) * 0.06)),
-    seconds: Math.max(42, 74 - (n - 1) * 3),
-    dynamite: n <= 2 ? 3 : n <= 6 ? 2 : 1,
+    seconds: 60,
+    dynamite: 3,
     minY: Math.min(GROUND_Y + 150, GROUND_Y + 34 + (n - 1) * 12),
   }
 }

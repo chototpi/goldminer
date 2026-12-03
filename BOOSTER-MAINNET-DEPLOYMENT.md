@@ -73,3 +73,12 @@ The app initializes Pi SDK with `sandbox: false` and authenticates with `usernam
 5. Confirm one completed Pi payment creates exactly one transaction row and increments only the matching inventory item once.
 6. Test cancellation and an interrupted/incomplete payment; neither should grant a Booster before Pi completion is verified.
 7. Verify Votely login, VT purchase, and other existing APIs still work after replacing the shared backend file.
+
+
+## Gameplay and payment fixes in this revision
+
+- Every new run starts with 3 bombs. Remaining bombs are held by the run-level state and carried into the next level; throwing any bomb decrements that shared count. A purchased/ad-earned +1 Bomb adds exactly one to the same count.
+- Every level has a fixed 60-second timer.
+- Gold ×2 is scoped to the current level. Clearing a level resets the multiplier to ×1 before the next level starts; the player may activate ×2 again.
+- The backend CORS allowlist includes `https://goldminer-kappa.vercel.app`. Restart the DirectAdmin Node.js app after deploying `backend/server.js`, otherwise the browser's payment API requests may fail CORS preflight and surface as `Load failed`.
+- Pi payment approval and completion callbacks now return/await their backend requests, allowing the Pi SDK to wait for server approval/completion and retry failed callback requests instead of silently swallowing network errors.

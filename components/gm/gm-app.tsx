@@ -23,7 +23,7 @@ function GoldMiner() {
   const [beatScore, setBeatScore] = useState(false)
   const [beatLevel, setBeatLevel] = useState(false)
   const [goldMultiplier, setGoldMultiplier] = useState(1)
-  const [bonusBombs, setBonusBombs] = useState(0)
+  const [bombsRemaining, setBombsRemaining] = useState(3)
   const bestsRef = useRef(record)
   bestsRef.current = record
 
@@ -31,13 +31,15 @@ function GoldMiner() {
     setLevel(1)
     setCarry(0)
     setGoldMultiplier(1)
-    setBonusBombs(0)
+    setBombsRemaining(3)
     setSeed(newSeed())
     setScreen("play")
   }, [])
 
   const handleCleared = useCallback((levelScore: number) => {
     setCarry((prev) => prev + levelScore)
+    // x2 is level-scoped: the next level starts at the normal multiplier.
+    setGoldMultiplier(1)
     setLevel((prev) => prev + 1)
     setSeed(newSeed())
   }, [])
@@ -75,9 +77,9 @@ function GoldMiner() {
           onQuit={handleQuit}
           goldMultiplier={goldMultiplier}
           onActivateGoldX2={() => setGoldMultiplier(2)}
-          bonusBombs={bonusBombs}
-          onActivateBomb={() => setBonusBombs((count) => count + 1)}
-          onUseBoosterBomb={() => setBonusBombs((count) => Math.max(0, count - 1))}
+          bombsRemaining={bombsRemaining}
+          onActivateBomb={() => setBombsRemaining((count) => count + 1)}
+          onUseBomb={() => setBombsRemaining((count) => Math.max(0, count - 1))}
         />
       ) : null}
       {screen === "over" ? (

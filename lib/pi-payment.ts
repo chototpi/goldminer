@@ -24,7 +24,7 @@ export const GOLD_MINER_BOOSTERS: Record<GoldMinerBoosterType, {
   },
   gold_x2: {
     label: "2× Gold Rewards",
-    description: "Double gold points for the entire current run.",
+    description: "Double gold points for the current level only.",
     memo: "Gold Miner Booster: 2x Gold Rewards",
   },
   bomb_1: {
@@ -68,34 +68,30 @@ export function purchaseBooster(
       reject(error);
     };
     const callbacks: PiPaymentCallbacks = {
-      onReadyForServerApproval: (paymentId) => {
-        void api.post<{ success: boolean; approved: boolean; error?: string }>(
+      onReadyForServerApproval: async (paymentId) => {
+        const { data } = await api.post<{ success: boolean; approved: boolean; error?: string }>(
           "/api/goldminer/boosters/approve",
           { accessToken: sdk.accessToken, paymentId, boosterType },
-        ).then(({ data }) => {
-          if (!data?.success || !data.approved) throw new Error(data?.error || "Payment approval failed.");
-        }).catch((error: unknown) => {
-          // Pi SDK retries this callback while its approval window remains open.
-          console.error("[Gold Miner] Pi payment approval attempt failed:", error);
-        });
+        );
+        if (!data?.success || !data.approved) {
+          throw new Error(data?.error || "Payment approval failed.");
+        }
       },
-      onReadyForServerCompletion: (paymentId, txid) => {
-        void api.post<{ success: boolean; granted: boolean; error?: string }>(
+      onReadyForServerCompletion: async (paymentId, txid) => {
+        const { data } = await api.post<{ success: boolean; granted: boolean; error?: string }>(
           "/api/goldminer/boosters/complete",
           { accessToken: sdk.accessToken, paymentId, txid, boosterType },
-        ).then(({ data }) => {
-          if (!data?.success || !data.granted) throw new Error(data?.error || "Booster delivery could not be verified.");
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        }).catch((error: unknown) => {
-          // Pi SDK retries completion callbacks; do not reject before its retry window ends.
-          console.error("[Gold Miner] Pi payment completion attempt failed:", error);
-        });
+        );
+        if (!data?.success || !data.granted) {
+          throw new Error(data?.error || "Booster delivery could not be verified.");
+        }
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
       },
       onCancel: () => fail(new Error("Payment cancelled.")),
-      onError: (error) => fail(error instanceof Error ? error : new Error("Pi payment failed.")),
+      onError: (error) => fail(error instanceof Error ? error : new Error(String(error || "Pi payment failed."))),
     };
 
     try {

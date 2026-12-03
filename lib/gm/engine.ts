@@ -68,16 +68,16 @@ export interface GameState {
   bannerLife: number
 }
 
-export function createGame(level: number, seed: number, bonusBombs = 0): GameState {
+export function createGame(level: number, seed: number, bombsRemaining = 3): GameState {
   const plan = planFor(level)
   return {
     plan,
     score: 0,
     goldMultiplier: 1,
     timeLeft: plan.seconds,
-    dynamite: plan.dynamite + Math.max(0, Math.floor(bonusBombs)),
-    baseDynamite: plan.dynamite,
-    boosterBombs: Math.max(0, Math.floor(bonusBombs)),
+    dynamite: Math.max(0, Math.floor(bombsRemaining)),
+    baseDynamite: Math.max(0, Math.floor(bombsRemaining)),
+    boosterBombs: 0,
     fastGrabs: 0,
     angle: 0,
     dir: 1,
