@@ -12,6 +12,57 @@ export const EMPTY_BOOSTER_INVENTORY: BoosterInventory = {
   bomb_1: 0,
 };
 
+export interface RewardedAdStatus {
+  watched: number;
+  dailyLimit: number;
+  remaining: number;
+  boosters: BoosterInventory;
+}
+
+export async function getRewardedAdStatus(accessToken: string): Promise<RewardedAdStatus> {
+  const { data } = await api.post<{ success: boolean } & RewardedAdStatus>(
+    "/api/goldminer/ads/status",
+    { accessToken },
+  );
+  if (!data?.success) throw new Error("Unable to load daily ad limit.");
+  return {
+    watched: Number(data.watched) || 0,
+    dailyLimit: Number(data.dailyLimit) || 6,
+    remaining: Number(data.remaining) || 0,
+    boosters: { ...EMPTY_BOOSTER_INVENTORY, ...data.boosters },
+  };
+}
+
+export async function logRewardedAd(
+  accessToken: string,
+  boostType: GoldMinerBoosterType,
+  adId?: string,
+): Promise<RewardedAdStatus> {
+  let data: ({ success: boolean; error?: string } & RewardedAdStatus)
+  try {
+    ({ data } = await api.post<{ success: boolean; error?: string } & RewardedAdStatus>(
+      "/api/goldminer/ads/log",
+      {
+        accessToken,
+        boost_type: boostType,
+        status: "completed",
+        ad_id: adId || null,
+        request_id: crypto.randomUUID(),
+      },
+    ));
+  } catch (error) {
+    const apiError = error as { data?: { error?: string } }
+    throw new Error(apiError.data?.error || (error instanceof Error ? error.message : "Unable to record rewarded ad."))
+  }
+  if (!data?.success) throw new Error(data?.error || "Unable to record rewarded ad.");
+  return {
+    watched: Number(data.watched) || 0,
+    dailyLimit: Number(data.dailyLimit) || 6,
+    remaining: Number(data.remaining) || 0,
+    boosters: { ...EMPTY_BOOSTER_INVENTORY, ...data.boosters },
+  };
+}
+
 export const GOLD_MINER_BOOSTERS: Record<GoldMinerBoosterType, {
   label: string;
   description: string;
@@ -142,11 +193,11 @@ export async function recoverIncompleteBoosterPayment(
 
 /**
  * Rewarded ad flow for the current temporary product policy.
- * The game trusts the Pi SDK's AD_REWARDED client result and grants immediately.
- * This is intentionally client-trusted and can be spoofed; switch to backend
- * adId verification before treating ad rewards as secure or economically valuable.
+ * Returns only after the Pi SDK reports AD_REWARDED. The caller must then
+ * record that result through the Gold Miner backend before granting a Booster.
+ * This client signal is not independently verifiable and can be spoofed.
  */
-export async function showRewardedBoosterAd(): Promise<void> {
+export async function showRewardedBoosterAd(): Promise<{ adId?: string }> {
   const ads = window.Pi?.Ads;
   if (!ads) {
     throw new Error("Pi rewarded ads are not available in this Pi Browser version.");
@@ -172,4 +223,5 @@ export async function showRewardedBoosterAd(): Promise<void> {
     };
     throw new Error(messages[result.result] || "Rewarded ad was not completed.");
   }
+  return { adId: typeof result.adId === "string" ? result.adId : undefined };
 }

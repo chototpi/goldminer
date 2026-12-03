@@ -8,10 +8,13 @@ import { usePiAuth } from "@/contexts/pi-auth-context"
 import {
   consumeBooster,
   getBoosterInventory,
+  getRewardedAdStatus,
+  logRewardedAd,
   GOLD_MINER_BOOSTERS,
   purchaseBooster,
   showRewardedBoosterAd,
   type GoldMinerBoosterType,
+  type RewardedAdStatus,
 } from "@/lib/pi-payment"
 import {
   Button,
@@ -86,6 +89,7 @@ export function GameScreen({
   const [selectedBooster, setSelectedBooster] = useState<GoldMinerBoosterType | null>(null)
   const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
   const [boosterMessage, setBoosterMessage] = useState("")
+  const [adStatus, setAdStatus] = useState<RewardedAdStatus | null>(null)
   const bombsRemainingRef = useRef(bombsRemaining)
   bombsRemainingRef.current = bombsRemaining
   const gameRef = useRef<GameState>(createGame(level, seed, bombsRemaining))
@@ -102,6 +106,18 @@ export function GameScreen({
   failedRef.current = onFailed
   gameRef.current.goldMultiplier = goldMultiplier
   pausedRef.current = paused || outcome !== "none"
+
+  useEffect(() => {
+    if (!selectedBooster || !accessToken) return
+    let cancelled = false
+    setAdStatus(null)
+    getRewardedAdStatus(accessToken)
+      .then((status) => { if (!cancelled) setAdStatus(status) })
+      .catch((error) => {
+        if (!cancelled) setBoosterMessage(error instanceof Error ? error.message : "Unable to load daily ad limit.")
+      })
+    return () => { cancelled = true }
+  }, [selectedBooster, accessToken])
 
   // fresh level whenever the level or seed changes
   useEffect(() => {
@@ -136,15 +152,34 @@ export function GameScreen({
   }
 
   const watchAdForBooster = async () => {
-    if (!selectedBooster || boosterBusy) return
+    if (!selectedBooster || boosterBusy || !accessToken) return
+    if (!adStatus) {
+      setBoosterMessage("Daily ad limit is still loading. Please try again.")
+      return
+    }
+    if (adStatus.remaining <= 0) {
+      setBoosterMessage("You have used all 6 free ads today. Please pay with Pi or come back tomorrow.")
+      return
+    }
+    const type = selectedBooster
     setBoosterBusy("ad")
     setBoosterMessage("Loading rewarded ad…")
     try {
-      // Temporary product decision: trust the Pi SDK's AD_REWARDED result on the client.
-      await showRewardedBoosterAd()
-      activateBooster(selectedBooster)
+      // Pi SDK AD_REWARDED is the current client-side completion signal.
+      const adResult = await showRewardedBoosterAd()
+      setBoosterMessage("Recording rewarded ad…")
+      // The backend re-checks the shared daily quota before recording the view.
+      const updatedStatus = await logRewardedAd(accessToken, type, adResult.adId)
+      setAdStatus(updatedStatus)
+      activateBooster(type)
     } catch (error) {
       setBoosterMessage(error instanceof Error ? error.message : "Rewarded ad was not completed.")
+      try {
+        const refreshed = await getRewardedAdStatus(accessToken)
+        setAdStatus(refreshed)
+      } catch {
+        // Keep the previous status visible if the refresh also fails.
+      }
     } finally {
       setBoosterBusy(null)
     }
@@ -536,11 +571,11 @@ export function GameScreen({
               <button
                 type="button"
                 onClick={() => void watchAdForBooster()}
-                disabled={!!boosterBusy}
+                disabled={!!boosterBusy || !adStatus || adStatus.remaining <= 0 || !accessToken}
                 className="gm-press flex items-center justify-between rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-left font-bold disabled:opacity-50"
               >
-                <span className="flex items-center gap-2"><IconPlay className="h-5 w-5" /> Watch Ad</span>
-                <span className="text-xs font-semibold text-foreground/60">Free</span>
+                <span className="flex items-center gap-2"><IconPlay className="h-5 w-5" /> Watch Ad {adStatus ? `${adStatus.watched}/${adStatus.dailyLimit}` : "…/6"}</span>
+                <span className="text-xs font-semibold text-foreground/60">{adStatus?.remaining === 0 ? "Limit reached" : "Free"}</span>
               </button>
               <button
                 type="button"
