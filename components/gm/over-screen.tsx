@@ -18,6 +18,7 @@ export function OverScreen({
   record,
   newBestScore,
   newBestLevel,
+  submissionStatus,
   onPlayAgain,
   onHome,
 }: {
@@ -26,6 +27,7 @@ export function OverScreen({
   record: GameRecord
   newBestScore: boolean
   newBestLevel: boolean
+  submissionStatus: "pending" | "saved" | "failed" | null
   onPlayAgain: () => void
   onHome: () => void
 }) {
@@ -58,6 +60,12 @@ export function OverScreen({
             <p className="gm-nums mt-1 text-sm text-foreground/70">Level reached: {level}</p>
           </div>
         </Card>
+
+        <p className="text-center text-xs text-foreground/60" aria-live="polite">
+          {submissionStatus === "pending" ? "Submitting your score to the leaderboard…" : null}
+          {submissionStatus === "saved" ? "Your score has been added to the leaderboard." : null}
+          {submissionStatus === "failed" ? "Your personal stats are saved on this device, but your leaderboard score could not be submitted." : null}
+        </p>
 
         <div className="gm-anim-fade-up gm-delay-1 flex gap-2">
           <StatTile

@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { GOLD_MINER_API_CONFIG } from "@/lib/system-config"
 import { formatScore } from "@/lib/gm/data"
 import {
   Button,
@@ -16,20 +17,47 @@ import type { GameRecord } from "@/lib/gm/data"
 type RankingPeriod = "daily" | "weekly" | "monthly"
 
 const PERIODS: { id: RankingPeriod; label: string }[] = [
-  { id: "daily", label: "Ngày" },
-  { id: "weekly", label: "Tuần" },
-  { id: "monthly", label: "Tháng" },
+  { id: "daily", label: "Daily" },
+  { id: "weekly", label: "Weekly" },
+  { id: "monthly", label: "Monthly" },
 ]
+
+interface RankingEntry { rank: number; username: string; score: number }
 
 export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: () => void }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
+  const [rankings, setRankings] = useState<RankingEntry[]>([])
+  const [loadingRankings, setLoadingRankings] = useState(true)
+  const [leaderboardError, setLeaderboardError] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
   const fresh = record.games === 0
 
   const periodDescription = {
-    daily: "Thành tích được tính trong ngày hôm nay",
-    weekly: "Thành tích được tính trong tuần này",
-    monthly: "Thành tích được tính trong tháng này",
+    daily: "Scores earned today (UTC+7)",
+    weekly: "Scores earned this week (Monday–Sunday, UTC+7)",
+    monthly: "Scores earned this month (UTC+7)",
   }[period]
+
+  useEffect(() => {
+    let active = true
+    setLoadingRankings(true)
+    setLeaderboardError(false)
+    fetch(`${GOLD_MINER_API_CONFIG.BASE_URL}/leaderboard?period=${period}&limit=20`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Leaderboard request failed")
+        return response.json()
+      })
+      .then((data) => {
+        if (active) setRankings(Array.isArray(data.rankings) ? data.rankings : [])
+      })
+      .catch(() => {
+        if (active) setLeaderboardError(true)
+      })
+      .finally(() => {
+        if (active) setLoadingRankings(false)
+      })
+    return () => { active = false }
+  }, [period, refreshKey])
 
   return (
     <main className="gm-app-bg gm-safe-top gm-safe-bottom min-h-[100dvh]">
@@ -79,17 +107,33 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
             ))}
           </div>
 
-          <div className="flex flex-col items-center px-5 py-8 text-center">
-            <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full border-2 border-[color:var(--gm-line)] bg-secondary text-primary">
-              <IconTrophy className="h-8 w-8" />
-            </div>
-            <h3 className="gm-display text-lg">The mine is waiting for its champions</h3>
-            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-foreground/65">
-              Rankings will appear here once player scores are connected to the leaderboard.
-            </p>
-            <span className="mt-4 rounded-full bg-secondary px-3 py-1.5 text-[11px] font-semibold text-foreground/60">
-              {period === "daily" ? "Daily rankings" : period === "weekly" ? "Weekly rankings" : "Monthly rankings"}
-            </span>
+          <div className="px-4 py-4">
+            {loadingRankings ? (
+              <p className="py-8 text-center text-sm text-foreground/60">Loading leaderboard…</p>
+            ) : leaderboardError ? (
+              <div className="py-8 text-center">
+                <p className="text-sm text-foreground/65">Leaderboard is temporarily unavailable.</p>
+                <button type="button" className="mt-2 text-xs font-bold text-primary underline" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button>
+              </div>
+            ) : rankings.length === 0 ? (
+              <div className="flex flex-col items-center px-1 py-7 text-center">
+                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[color:var(--gm-line)] bg-secondary text-primary">
+                  <IconTrophy className="h-7 w-7" />
+                </div>
+                <h3 className="gm-display text-lg">The mine is waiting for its champions</h3>
+                <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-foreground/65">No scores have been recorded for this period yet. Be the first miner on the board!</p>
+              </div>
+            ) : (
+              <ol className="flex flex-col gap-2">
+                {rankings.map((entry) => (
+                  <li key={entry.rank} className="flex items-center gap-3 rounded-xl border border-[color:var(--gm-line)] bg-secondary/70 px-3 py-2.5">
+                    <span className="gm-nums flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-card text-sm font-black">{entry.rank}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{entry.username}</span>
+                    <span className="gm-nums text-sm font-black text-primary">{formatScore(entry.score)}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
           <div className="border-t-2 border-[color:var(--gm-line)] bg-secondary/70 px-4 py-3 text-center text-[11px] text-foreground/55">
             Play a round and set a new high score!

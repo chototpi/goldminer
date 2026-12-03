@@ -14,7 +14,7 @@ function newSeed() {
 }
 
 function GoldMiner() {
-  const { ready, storageTrouble, record, submitRun } = useGm()
+  const { ready, storageTrouble, record, submitRun, submissionStatus } = useGm()
   const [screen, setScreen] = useState<Screen>("start")
   const [level, setLevel] = useState(1)
   const [seed, setSeed] = useState(() => newSeed())
@@ -78,6 +78,7 @@ function GoldMiner() {
           record={record}
           newBestScore={beatScore}
           newBestLevel={beatLevel}
+          submissionStatus={submissionStatus}
           onPlayAgain={startRun}
           onHome={() => setScreen("start")}
         />

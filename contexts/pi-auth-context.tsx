@@ -33,6 +33,7 @@ interface PiAuthContextType {
   authMessage: string;
   hasError: boolean;
   user: PiUser | null;
+  accessToken: string | null;
   sdk: PiGameSdk | null;
   reinitialize: () => Promise<void>;
 }
@@ -106,6 +107,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
   const [authMessage, setAuthMessage] = useState("Preparing Pi Network sign-in…");
   const [hasError, setHasError] = useState(false);
   const [user, setUser] = useState<PiUser | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sdk, setSdk] = useState<PiGameSdk | null>(null);
 
   const initialize = async () => {
@@ -113,6 +115,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(false);
     setSdk(null);
     setUser(null);
+    setAccessToken(null);
 
     try {
       setAuthMessage("Loading Pi SDK…");
@@ -145,6 +148,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
       };
 
       setUser(authenticatedUser);
+      setAccessToken(auth.accessToken);
       setSdk({
         user: authenticatedUser,
         state: createUserState(authenticatedUser.uid),
@@ -171,6 +175,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     authMessage,
     hasError,
     user,
+    accessToken,
     sdk,
     reinitialize: initialize,
   };
