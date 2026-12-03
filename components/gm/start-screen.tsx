@@ -350,9 +350,7 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Ranking</span><strong>#{claimReceipt.rank}</strong></div>
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Reward period</span><strong>{PERIOD_LABELS[claimReceipt.period]} · {dateLabel(claimReceipt.periodKey, claimReceipt.period)}</strong></div>
                 <div className="space-y-1"><span className="text-muted-foreground">Recipient wallet</span><p className="break-all text-xs">{claimReceipt.walletAddress}</p></div>
-                {claimReceipt.txid ? <div className="space-y-1"><span className="text-muted-foreground">Transaction ID</span><p className="break-all text-xs">{claimReceipt.txid}</p></div> : <p className="text-xs text-muted-foreground">The transfer was confirmed by the payment service. A transaction ID was not included in its response.</p>}
-                {claimReceipt.withdrawId ? <div className="flex justify-between gap-3"><span className="text-muted-foreground">Payment reference</span><strong>{claimReceipt.withdrawId}</strong></div> : null}
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Status</span><strong className="text-primary">PAID</strong></div>
+                <div className="space-y-1"><span className="text-muted-foreground">TxID</span><p className="break-all text-xs">{claimReceipt.txid || "Unavailable"}</p></div>
               </div>
             ) : null}
             <DialogFooter>
