@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePiAuth } from "@/contexts/pi-auth-context"
+import { api } from "@/lib/api"
 import { EMPTY_RECORD, recordToBlob, sanitizeRecord, type GameRecord } from "@/lib/gm/data"
 import { KEY_RECORD, KeyWriter, makeMemStore, storeOf, type StoreApi } from "@/lib/gm/store"
 
@@ -9,7 +10,7 @@ interface GmValue {
   ready: boolean
   storageTrouble: boolean
   record: GameRecord
-  submitRun: (level: number, score: number) => void
+  submitRun: (level: number, score: number, runId: string, durationSeconds: number) => void
 }
 
 const GmContext = createContext<GmValue | undefined>(undefined)
@@ -63,7 +64,7 @@ export function GmProvider({ children }: { children: ReactNode }) {
   }, [writer])
 
   const submitRun = useCallback(
-    (level: number, score: number) => {
+    (level: number, score: number, runId: string, durationSeconds: number) => {
       const prev = recordRef.current
       const next: GameRecord = {
         bestLevel: Math.max(prev.bestLevel, Math.max(0, Math.floor(level))),
@@ -74,6 +75,11 @@ export function GmProvider({ children }: { children: ReactNode }) {
       recordRef.current = next
       setRecord(next)
       writer.now(recordToBlob(next))
+      void api.post("/api/goldminer/scores", {
+        runId, score: Math.max(0, Math.round(score)), level: Math.max(1, Math.floor(level)), durationSeconds,
+      }).catch((error) => {
+        console.error("[Gold Miner] Score submission failed:", error)
+      })
     },
     [writer],
   )

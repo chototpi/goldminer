@@ -1,23 +1,39 @@
-# Gold Miner leaderboard deployment
+# Gold Miner Leaderboard & Reward Claims
 
-## Included changes
-- Pi access token is kept only in React memory and sent as a Bearer token. It is not written to localStorage/sessionStorage.
-- The backend verifies the token with Pi Platform `/v2/me`; UID and username are never accepted from the browser.
-- Scores are stored in `goldminer_scores` in the existing `h6c7d2f7b2_account` MySQL database.
-- Leaderboard periods use UTC+7: daily 00:00–next 00:00, weekly Monday 00:00–next Monday 00:00, monthly first day 00:00–first day of next month.
-- Gold Miner origin `https://goldminer-kappa.vercel.app` is added to the existing exact CORS allowlist. Existing routes and Votely logic are retained.
+## What is included
+- Pi-authenticated score submission. The server verifies the Pi access token against Pi Platform `/v2/me`; UID and username are never accepted from the browser.
+- Daily, weekly and monthly leaderboards, with periods calculated in UTC+7.
+- Reward claim requests for the previous completed period. The server derives the player's rank and prize; client-supplied rank/amount are not accepted.
+- Claim requests are stored as `pending`. No Pi transfer or admin approval workflow is included in this phase.
+- Existing Booster endpoints and shared Votely/backend routes are retained.
+
+## Prize schedule
+| Period | Rank 1 | Rank 2 | Rank 3 |
+|---|---:|---:|---:|
+| Daily | 4 Pi | 2 Pi | 1 Pi |
+| Weekly | 20 Pi | 10 Pi | 5 Pi |
+| Monthly | 40 Pi | 20 Pi | 10 Pi |
+
+Daily: 00:00 to next 00:00 UTC+7. Weekly: Monday 00:00 to next Monday 00:00 UTC+7. Monthly: first day 00:00 to first day of next month UTC+7.
 
 ## Deployment order
-1. Back up the currently deployed `register-backend` server file.
-2. Run `database/goldminer_scores.sql` in phpMyAdmin against `h6c7d2f7b2_account`. This creates only the new Gold Miner table.
-3. Deploy `backend/server.js` as the updated `register-backend` server file. Keep the existing `.env` values, especially `DBPASS`, `VOTELY_API_KEY`, and `VOTELY_SERVICE_SECRET`; no new secret is required. Restart the Node.js application.
-4. Deploy the frontend project root to the existing Vercel project `goldminer-kappa`. The API base URL is configured in `lib/system-config.ts` as `https://chototpi.site/register-backend/api/goldminer`.
-5. Test in Pi Browser: sign in, complete one game, then check Daily leaderboard.
+1. Back up the currently deployed `register-backend` server file and database.
+2. In phpMyAdmin, select `h6c7d2f7b2_account` and run `database/goldminer_leaderboard.sql`.
+3. Deploy `backend/server.js` as the updated `register-backend` server file. Keep the existing `.env` values. No new environment variable is required.
+4. Deploy the frontend project to the existing Vercel project `goldminer-kappa`. API base remains `https://chototpi.site/register-backend`.
+5. Restart the Node.js application on DirectAdmin.
+6. Test in Pi Browser: sign in, complete a run, verify the score appears in the selected period leaderboard. For a completed previous period, test a qualifying account's claim using a valid Pi wallet address.
 
-## Endpoints
-- `POST /register-backend/api/goldminer/scores` — Bearer Pi access token; body `{ runId, score, level, durationSeconds? }`.
+## API endpoints
+- `POST /register-backend/api/goldminer/scores` — Pi Bearer token; JSON `{ runId, score, level, durationSeconds? }`.
 - `GET /register-backend/api/goldminer/leaderboard?period=daily|weekly|monthly&limit=20` — public read.
-- `GET /register-backend/api/goldminer/me` — Bearer Pi access token; personal server-side stats.
+- `GET /register-backend/api/goldminer/me` — Pi Bearer token; server-side stats and recent claims.
+- `POST /register-backend/api/goldminer/rewards/claim` — Pi Bearer token; JSON `{ period, periodKey, walletAddress }`. Server checks final rank and prize and inserts a pending claim.
 
-## Security note
-The backend authenticates the Pi account and prevents duplicate submission of the same `runId`, but the current game simulation still runs in the browser. This is not proof that a submitted score was achieved honestly; a determined client can modify game code or submit fabricated scores. Strong anti-cheat requires moving gameplay validation/server-authoritative scoring to a trusted environment.
+## Important security limitation
+The browser still runs the game simulation and submits the score. Pi authentication proves which Pi account submitted a run; the unique `runId`, rate limits and basic input bounds reduce accidental/repeated submissions, but do not prove that the score was earned honestly. A determined player can modify client code or fabricate a score. Strong anti-cheat requires server-authoritative gameplay or replay validation.
+
+## Database constraints
+- `run_id` is unique, preventing the same run ID from being inserted twice.
+- A unique `(period_type, period_key, prize_rank)` prevents two accounts claiming the same prize slot.
+- A unique `(period_type, period_key, uid)` prevents one account submitting multiple claims for the same period.
