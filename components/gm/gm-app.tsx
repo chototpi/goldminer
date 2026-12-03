@@ -26,6 +26,7 @@ function GoldMiner() {
   const [seed, setSeed] = useState(() => newSeed())
   const [carry, setCarry] = useState(0)
   const [finalScore, setFinalScore] = useState(0)
+  const [finalLevel, setFinalLevel] = useState(0)
   const [beatScore, setBeatScore] = useState(false)
   const [beatLevel, setBeatLevel] = useState(false)
   const [goldMultiplier, setGoldMultiplier] = useState(1)
@@ -59,22 +60,23 @@ function GoldMiner() {
   }, [])
 
   const handleFailed = useCallback(
-    (levelScore: number) => {
+    (levelScore: number, completedLevel = level) => {
       if (scoreSubmittedRef.current) return
       scoreSubmittedRef.current = true
       const total = carry + levelScore
       const before = bestsRef.current
       setBeatScore(total > before.bestScore)
-      setBeatLevel(level > before.bestLevel)
+      setBeatLevel(completedLevel > before.bestLevel)
       setFinalScore(total)
-      submitRun(level, total)
+      setFinalLevel(completedLevel)
+      submitRun(completedLevel, total)
       setScreen("over")
       setScoreSubmitStatus("saving")
 
       void api.post<{ success: boolean; recorded?: boolean; error?: string }>("/api/goldminer/scores", {
         runId,
         score: total,
-        level,
+        level: completedLevel,
         durationSeconds: Math.min(86400, Math.max(1, Math.round((Date.now() - runStartedAt.current) / 1000))),
       }).then(({ data }) => {
         if (!data?.success || !data.recorded) throw new Error(data?.error || "Score was not recorded")
@@ -87,9 +89,10 @@ function GoldMiner() {
     [carry, level, runId, submitRun],
   )
 
-  const handleQuit = useCallback((levelScore: number) => {
-    handleFailed(levelScore)
-  }, [handleFailed])
+  const handleQuit = useCallback(() => {
+    // Exiting mid-level banks only the carry from fully completed levels.
+    handleFailed(0, Math.max(0, level - 1))
+  }, [handleFailed, level])
 
   if (!ready) return <LoadingScreen message="Opening the mine…" />
 
@@ -114,7 +117,7 @@ function GoldMiner() {
       ) : null}
       {screen === "over" ? (
         <OverScreen
-          level={level}
+          level={finalLevel}
           score={finalScore}
           record={record}
           newBestScore={beatScore}

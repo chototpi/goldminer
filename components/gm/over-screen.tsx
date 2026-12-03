@@ -38,7 +38,7 @@ export function OverScreen({
           <GoldMinerLogo className="h-16 w-16" />
           <h1 className="gm-display text-3xl">Mine closed</h1>
           <p className="max-w-xs text-pretty text-sm text-foreground/75">
-            Your run has ended at Level {level}. The lift is back at the surface — try a fresh shaft.
+            {level > 0 ? `Your run has ended after completing Level ${level}.` : "Your run ended before completing the first level."} The lift is back at the surface — try a fresh shaft.
           </p>
           {newBestScore || newBestLevel ? (
             <Pill tone="gold" className="gm-anim-pop px-3 py-1.5 text-sm">
@@ -55,13 +55,13 @@ export function OverScreen({
           <div className="flex flex-col items-center gap-1 py-2">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground/60">Total score</p>
             <p className="gm-display gm-nums text-5xl leading-none text-primary">{formatScore(score)}</p>
-            <p className="gm-nums mt-1 text-sm text-foreground/70">Level reached: {level}</p>
+            <p className="gm-nums mt-1 text-sm text-foreground/70">Levels completed: {level}</p>
           </div>
         </Card>
 
         <p className="text-center text-xs font-semibold" aria-live="polite">
           {submissionStatus === "saving" ? "Saving your score to the leaderboard…" : null}
-          {submissionStatus === "saved" ? "Your score and reached level were saved to the leaderboard." : null}
+          {submissionStatus === "saved" ? "Your Gold from completed levels was saved to the leaderboard." : null}
           {submissionStatus === "failed" ? "Your score could not be submitted. Please check your connection and contact support before leaving this screen." : null}
         </p>
 

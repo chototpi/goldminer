@@ -74,7 +74,7 @@ export function GameScreen({
   seed: number
   onCleared: (levelScore: number) => void
   onFailed: (levelScore: number) => void
-  onQuit: (levelScore: number) => void
+  onQuit: () => void
   goldMultiplier: number
   onActivateGoldX2: () => void
   bombsRemaining: number
@@ -193,7 +193,7 @@ export function GameScreen({
     if (doneRef.current) return
     doneRef.current = true
     setShowExitConfirm(false)
-    onQuit(gameRef.current.score)
+    onQuit()
   }, [onQuit])
 
   /* --------------------------- animation loop --------------------------- */
@@ -300,7 +300,7 @@ export function GameScreen({
 
   return (
     <main className="gm-app-bg gm-safe-bottom flex min-h-[100dvh] flex-col">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-3 pb-3 pt-3">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-2 px-3 pb-3 pt-3">
         {/* HUD */}
         <div className="rounded-2xl border-2 border-[color:var(--gm-line)] bg-card px-3 py-2.5 shadow-[0_4px_0_rgba(0,0,0,0.25)]">
           <div className="flex items-center justify-between gap-2">
@@ -483,9 +483,6 @@ export function GameScreen({
             <span className="gm-nums text-xs">{hud.dynamite}</span>
           </Button>
         </div>
-        <p className="text-center text-[11px] text-foreground/50">
-          Tap the mine or press Down / Space to drop the hook. Press Up to blow up an unwanted load.
-        </p>
       </div>
 
       {boosterMessage && !selectedBooster && !boosterBusy ? (
@@ -502,7 +499,7 @@ export function GameScreen({
               <IconLogOut className="h-5 w-5" />
             </div>
             <h2 id="exit-game-title" className="gm-display text-2xl">Exit this game?</h2>
-            <p className="mt-2 text-sm text-foreground/70">Your current Gold ({formatScore(total)}) and reached Level {hud.level} will be submitted and saved to the leaderboard. This run will end.</p>
+            <p className="mt-2 text-sm text-foreground/70">Only Gold from completed levels will be saved. Current Level {hud.level} is unfinished, so its {formatScore(hud.score)} Gold will not count. You will save {formatScore(carryScore)} Gold from Levels {carryScore > 0 ? `1–${Math.max(0, hud.level - 1)}` : "none"}. This run will end.</p>
             <div className="mt-5 flex gap-2">
               <Button className="flex-1" variant="outline" onClick={() => { setShowExitConfirm(false); setPaused(false) }}>Keep playing</Button>
               <Button className="flex-1" variant="accent" onClick={confirmExit}>Exit & Save</Button>
