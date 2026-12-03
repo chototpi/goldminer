@@ -8,289 +8,178 @@ import React, {
   type ReactNode,
 } from "react";
 import { PI_NETWORK_CONFIG } from "@/lib/system-config";
-import { buildPiSdk, createSdk } from "@/lib/pi";
-import type {
-  Product,
-  SDKLiteInstance,
-  UserPurchaseBalance,
-} from "@/lib/sdklite-types";
 
-const COMMUNICATION_REQUEST_TYPE = '@pi:app:sdk:communication_information_request';
-
-function isInIframe(): boolean {
-  try {
-    return window.self !== window.top;
-  } catch (error) {
-    // Cross-origin access may throw when in an iframe
-    if (
-      error instanceof DOMException &&
-      (error.name === 'SecurityError' || error.code === DOMException.SECURITY_ERR || error.code === 18)
-    ) {
-      return true;
-    }
-    // Firefox may throw generic Permission denied errors
-    if (error instanceof Error && /Permission denied/i.test(error.message)) {
-      return true;
-    }
-
-    throw error;
-  }
+export interface PiUser {
+  uid: string;
+  username: string;
 }
 
-function parseJsonSafely(value: any): any {
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch (error) {
-      return null;
-    }
-  }
-  return typeof value === 'object' && value !== null ? value : null;
+export interface PiUserStateRecord {
+  blob: Record<string, unknown>;
+  updatedAt: string;
+  version: number;
 }
 
-/**
- * Requests authentication credentials from the parent window (App Studio) via postMessage.
- * Returns null if not in iframe, timeout, or missing token (non-fatal check).
- *
- * @returns {Promise<{accessToken: string, appId: string}|null>} Resolves with credentials or null
- */
-function requestParentCredentials(): Promise<{ accessToken: string; appId: string | null } | null> {
-  // Early return if not in an iframe
-  if (!isInIframe()) {
-    return Promise.resolve(null);
-  }
-
-  const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const timeoutMs = 1500;
-
-  return new Promise((resolve) => {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-    // Cleanup function to remove listener and clear timeout
-    const cleanup = (listener: (event: MessageEvent) => void) => {
-      window.removeEventListener('message', listener);
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-      }
-    };
-
-    const messageListener = (event: MessageEvent) => {
-      // Security: only accept messages from parent window
-      if (event.source !== window.parent) {
-        return;
-      }
-
-      // Validate message type and request ID match
-      const data = parseJsonSafely(event.data);
-      if (!data || data.type !== COMMUNICATION_REQUEST_TYPE || data.id !== requestId) {
-        return;
-      }
-
-      cleanup(messageListener);
-
-      // Extract credentials from response payload
-      const payload = typeof data.payload === 'object' && data.payload !== null ? data.payload : {};
-      const accessToken = typeof payload.accessToken === 'string' ? payload.accessToken : null;
-      const appId = typeof payload.appId === 'string' ? payload.appId : null;
-
-      // Return credentials or null if missing token
-      resolve(accessToken ? { accessToken, appId } : null);
-    };
-
-    // Set timeout handler (resolve with null on timeout)
-    timeoutId = setTimeout(() => {
-      cleanup(messageListener);
-      resolve(null);
-    }, timeoutMs);
-
-    // Register listener before sending request to avoid race condition
-    window.addEventListener('message', messageListener);
-
-    // Send request to parent window to get credentials
-    window.parent.postMessage(
-      JSON.stringify({
-        type: COMMUNICATION_REQUEST_TYPE,
-        id: requestId
-      }),
-      '*'
-    );
-  });
+export interface PiGameSdk {
+  user: PiUser;
+  state: {
+    get: (key: string) => Promise<PiUserStateRecord | null>;
+    set: (key: string, blob: Record<string, unknown>) => Promise<void>;
+  };
 }
 
 interface PiAuthContextType {
   isAuthenticated: boolean;
   authMessage: string;
   hasError: boolean;
-  sdk: SDKLiteInstance | null;
-  products: Product[] | null;
-  restoredPurchases: UserPurchaseBalance[] | null;
+  user: PiUser | null;
+  sdk: PiGameSdk | null;
   reinitialize: () => Promise<void>;
 }
 
 const PiAuthContext = createContext<PiAuthContextType | undefined>(undefined);
 
-const loadPiSDK = (): Promise<void> => {
+declare global {
+  interface Window {
+    Pi?: {
+      init: (config: { version: string; sandbox: boolean }) => void;
+      authenticate: (
+        scopes: string[],
+        onIncompletePaymentFound: (payment: unknown) => void,
+      ) => Promise<{ user: PiUser; accessToken: string }>;
+    };
+  }
+}
+
+function loadPiSDK(): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (typeof window.Pi !== "undefined") {
+    if (window.Pi) {
       resolve();
       return;
     }
 
     const script = document.createElement("script");
-    if (!PI_NETWORK_CONFIG.SDK_URL) {
-      reject(new Error("SDK URL is not set"));
-      return;
-    }
     script.src = PI_NETWORK_CONFIG.SDK_URL;
     script.async = true;
-
-    script.onload = () => {
-      console.log("Pi SDK script loaded successfully");
-      resolve();
-    };
-
-    script.onerror = () => {
-      console.error("Failed to load Pi SDK script");
-      reject(new Error("Failed to load Pi SDK script"));
-    };
-
+    script.onload = () => (window.Pi ? resolve() : reject(new Error("Pi SDK did not initialize.")));
+    script.onerror = () => reject(new Error("Could not load the Pi SDK. Open this app in Pi Browser and try again."));
     document.head.appendChild(script);
   });
-};
+}
 
-const loadSDKLite = (): Promise<void> => {
-  return new Promise((resolve, reject) => {
-    if (typeof window.SDKLite !== "undefined") {
-      resolve();
-      return;
-    }
-
-    const script = document.createElement("script");
-    if (!PI_NETWORK_CONFIG.SDK_LITE_URL) {
-      reject(new Error("SDKLite URL is not set"));
-      return;
-    }
-    script.src = PI_NETWORK_CONFIG.SDK_LITE_URL;
-    script.async = true;
-
-    script.onload = () => {
-      console.log("SDKLite script loaded successfully");
-      resolve();
-    };
-
-    script.onerror = () => {
-      console.error("Failed to load SDKLite script");
-      reject(new Error("Failed to load SDKLite script"));
-    };
-
-    document.head.appendChild(script);
-  });
-};
+/**
+ * Game records are stored locally under the authenticated Pi UID.
+ * This is suitable for personal game progress, but is not a secure server leaderboard.
+ */
+function createUserState(uid: string): PiGameSdk["state"] {
+  const storageKey = `gold-miner:${uid}:`;
+  return {
+    async get(key) {
+      try {
+        const raw = window.localStorage.getItem(storageKey + key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<PiUserStateRecord>;
+        if (!parsed || typeof parsed.blob !== "object" || parsed.blob === null) return null;
+        return {
+          blob: parsed.blob,
+          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+          version: typeof parsed.version === "number" ? parsed.version : 1,
+        };
+      } catch {
+        return null;
+      }
+    },
+    async set(key, blob) {
+      const previous = await this.get(key);
+      const record: PiUserStateRecord = {
+        blob,
+        updatedAt: new Date().toISOString(),
+        version: (previous?.version ?? 0) + 1,
+      };
+      window.localStorage.setItem(storageKey + key, JSON.stringify(record));
+    },
+  };
+}
 
 export function PiAuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [authMessage, setAuthMessage] = useState("Initializing Pi Network...");
+  const [authMessage, setAuthMessage] = useState("Preparing Pi Network sign-in…");
   const [hasError, setHasError] = useState(false);
-  const [sdk, setSdk] = useState<SDKLiteInstance | null>(null);
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [restoredPurchases, setRestoredPurchases] = useState<
-    UserPurchaseBalance[] | null
-  >(null);
-
-  const fetchProducts = async (sdkInstance: SDKLiteInstance): Promise<void> => {
-    try {
-      const { products } = await sdkInstance.state.products();
-      setProducts(products);
-    } catch (e) {
-      console.error("Failed to load products:", e);
-      setProducts([]);
-    }
-  };
+  const [user, setUser] = useState<PiUser | null>(null);
+  const [sdk, setSdk] = useState<PiGameSdk | null>(null);
 
   const initialize = async () => {
     setHasError(false);
-    setRestoredPurchases(null);
-    try {
-      // Probe for parent credentials (App Studio iframe environment).
-      // When running inside App Studio's restore-preview iframe, SDKLite.login()
-      // cannot complete outside the Pi CDN wrapper and would hang indefinitely.
-      const parentCredentials = await requestParentCredentials();
-      if (parentCredentials) {
-        setIsAuthenticated(true);
-        return;
-      }
+    setIsAuthenticated(false);
+    setSdk(null);
+    setUser(null);
 
-      setAuthMessage("Loading Pi SDK...");
+    try {
+      setAuthMessage("Loading Pi SDK…");
       await loadPiSDK();
-      setAuthMessage("Initializing Pi Network...");
-      await window.Pi.init({
+
+      if (!window.Pi) throw new Error("Pi SDK is unavailable. Please open Gold Miner in Pi Browser.");
+
+      setAuthMessage("Connecting to Pi Network mainnet…");
+      window.Pi.init({
         version: "2.0",
         sandbox: PI_NETWORK_CONFIG.SANDBOX,
       });
-      setAuthMessage("Loading SDKLite...");
-      await loadSDKLite();
 
-      setAuthMessage("Initializing SDKLite...");
-      const sdkLite = await window.SDKLite.init();
+      setAuthMessage("Please approve Pi sign-in…");
+      const auth = await window.Pi.authenticate(
+        ["username"],
+        (payment) => {
+          // No payment flow is used by Gold Miner at this time.
+          console.warn("[Gold Miner] Incomplete Pi payment received:", payment);
+        },
+      );
 
-      // Auth + user-state are served by the @pi-sdk npm packages; SDKLite still backs
-      // payments, ads, products and restore until those packages ship. The adapter keeps
-      // the SDKLiteInstance surface so nothing downstream changes.
-      setAuthMessage("Logging in...");
-      const pi = buildPiSdk();
-      await pi.auth.login();
-      const success = await sdkLite.login();
-      if (!success) {
-        throw new Error("Login failed. Please try again.");
+      if (!auth?.user?.uid) {
+        throw new Error("Pi authentication did not return a valid user. Please try again.");
       }
 
-      const sdkInstance = createSdk(sdkLite, pi);
-      setSdk(sdkInstance);
+      const authenticatedUser = {
+        uid: auth.user.uid,
+        username: auth.user.username || "Miner",
+      };
+
+      setUser(authenticatedUser);
+      setSdk({
+        user: authenticatedUser,
+        state: createUserState(authenticatedUser.uid),
+      });
       setIsAuthenticated(true);
-      await fetchProducts(sdkInstance);
-
-      try {
-        const { purchases } = await sdkInstance.state.restore();
-        setRestoredPurchases(purchases);
-        console.log("[PiAuth] Purchases restored", purchases);
-      } catch (e) {
-        console.error("[PiAuth] Failed to restore purchases:", e);
-        setRestoredPurchases([]);
-      }
-    } catch (err) {
-      console.error("SDKLite initialization failed:", err);
+      setAuthMessage(`Welcome, ${authenticatedUser.username}!`);
+    } catch (error) {
+      console.error("[Gold Miner] Pi authentication failed:", error);
       setHasError(true);
       setAuthMessage(
-        err instanceof Error
-          ? err.message
-          : "Authentication failed. Please try again.",
+        error instanceof Error ? error.message : "Pi sign-in failed. Please try again.",
       );
     }
   };
 
   useEffect(() => {
-    initialize();
+    void initialize();
+    // Authentication is initialized once when the provider mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value: PiAuthContextType = {
     isAuthenticated,
     authMessage,
     hasError,
+    user,
     sdk,
-    products,
-    restoredPurchases,
     reinitialize: initialize,
   };
 
-  return (
-    <PiAuthContext.Provider value={value}>{children}</PiAuthContext.Provider>
-  );
+  return <PiAuthContext.Provider value={value}>{children}</PiAuthContext.Provider>;
 }
 
 export function usePiAuth() {
   const context = useContext(PiAuthContext);
-  if (context === undefined) {
-    throw new Error("usePiAuth must be used within a PiAuthProvider");
-  }
+  if (!context) throw new Error("usePiAuth must be used within a PiAuthProvider");
   return context;
 }

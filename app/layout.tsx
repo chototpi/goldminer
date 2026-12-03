@@ -9,9 +9,8 @@ const nunito = Nunito({ subsets: ["latin"], display: "swap" });
 const baloo = Baloo_2({ subsets: ["latin"], weight: ["600", "700", "800"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Made with App Studio",
-  description: "Gold Miner — a cartoon mining arcade game built with App Studio",
-    generator: 'v0.app'
+  title: "Gold Miner Classic",
+  description: "Gold Miner Classic — a classic mining arcade game for Pi Network",
 };
 
 export const viewport: Viewport = {
