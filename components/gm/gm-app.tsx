@@ -9,7 +9,7 @@ import { LoadingScreen, StorageNotice } from "@/components/gm/ui"
 import { api } from "@/lib/api"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 
-type Screen = "start" | "starting" | "play" | "over"
+type Screen = "start" | "play" | "over"
 
 function newSeed() {
   return Math.floor(Math.random() * 1_000_000) + 1
@@ -36,7 +36,6 @@ function GoldMiner() {
   const [runId, setRunId] = useState(() => newRunId())
   const [scoreSubmitStatus, setScoreSubmitStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle")
   const [playStartError, setPlayStartError] = useState("")
-  const [forcePlayLimit, setForcePlayLimit] = useState(false)
   const pendingRunIdRef = useRef<string | null>(null)
   const runStartedAt = useRef(Date.now())
   const scoreSubmittedRef = useRef(false)
@@ -48,16 +47,13 @@ function GoldMiner() {
     const nextRunId = pendingRunIdRef.current || newRunId()
     pendingRunIdRef.current = nextRunId
     setPlayStartError("")
-    setScreen("starting")
     try {
       await api.post("/api/goldminer/plays/start", { accessToken, runId: nextRunId })
       pendingRunIdRef.current = null
-      setForcePlayLimit(false)
     } catch (error) {
       const apiError = error as { status?: number; data?: { code?: string; error?: string } }
       if (apiError.status === 409 || apiError.data?.code === "NO_PLAYS_REMAINING") {
         pendingRunIdRef.current = null
-        setForcePlayLimit(true)
         setScreen("start")
         return
       }
@@ -125,8 +121,7 @@ function GoldMiner() {
 
   return (
     <>
-      {screen === "start" ? <StartScreen record={record} onPlay={startRun} playError={playStartError} forcePlayLimit={forcePlayLimit} /> : null}
-      {screen === "starting" ? <LoadingScreen message="Preparing your mine…" /> : null}
+      {screen === "start" ? <StartScreen record={record} onPlay={startRun} playError={playStartError} /> : null}
       {screen === "play" ? (
         <GameScreen
           key={`${level}-${seed}`}

@@ -43,15 +43,3 @@ The current Pi Ads integration exposes `AD_REWARDED` to the client. The existing
 5. Test with a non-production/test account: 6 free starts, 7th start rejected, 0.1 Pi payment adds one credit, credit consumed once, and free quota resets at Vietnam midnight.
 
 Do not test by repeatedly paying real Pi on a production account. Verify the Pi payment flow in the appropriate test environment first.
-
-## Update: faster Play feedback + rewarded-ad extra plays
-
-This update adds an immediate `Preparing your mine…` screen as soon as Play is pressed, while the server securely reserves the play. The game itself still starts only after the backend confirms the reservation; do not bypass this request because it enforces the daily limit and prevents duplicate run reservations.
-
-When a player has no free or purchased plays, pressing **Play again** now opens the play-limit modal immediately. The modal offers:
-- **Watch Ad · +1 Play**, using the same Pi Browser rewarded-ad flow and shared six-ad daily quota as Boosters.
-- **Pay 0.1 Pi · +1 Play**, using the existing verified Pi payment flow.
-
-Before deploying this update, run `database/004_goldminer_play_rewarded_ads.sql` once. It creates the audit table for extra-play rewarded ads. Deploy the backend before or together with the frontend.
-
-Security note: as with the existing Booster rewarded-ad implementation, the current Pi SDK `AD_REWARDED` completion signal is reported by the client and is not independently verifiable by the server. The backend enforces authentication, idempotency, audit logging, and the shared daily quota, but a client-side signal is not equivalent to a provider-signed server callback. If Pi Ads adds a server-verifiable callback/receipt, the reward endpoint should be upgraded to verify it before granting a play.
