@@ -18,6 +18,8 @@ export function OverScreen({
   record,
   newBestScore,
   newBestLevel,
+  scoreSaveStatus,
+  scoreSaveError,
   onPlayAgain,
   onHome,
 }: {
@@ -26,6 +28,8 @@ export function OverScreen({
   record: GameRecord
   newBestScore: boolean
   newBestLevel: boolean
+  scoreSaveStatus: "idle" | "saving" | "saved" | "failed"
+  scoreSaveError: string
   onPlayAgain: () => void
   onHome: () => void
 }) {
@@ -58,6 +62,13 @@ export function OverScreen({
             <p className="gm-nums mt-1 text-sm text-foreground/70">Level reached: {level}</p>
           </div>
         </Card>
+
+        <div className="rounded-xl border border-[color:var(--gm-line)] bg-secondary px-3 py-2 text-center text-xs">
+          {scoreSaveStatus === "saving" ? <span className="text-foreground/65">Saving score to leaderboard…</span> : null}
+          {scoreSaveStatus === "saved" ? <span className="text-emerald-600">Score saved to leaderboard.</span> : null}
+          {scoreSaveStatus === "failed" ? <span className="text-red-500">Score was not saved: {scoreSaveError}</span> : null}
+          {scoreSaveStatus === "idle" ? <span className="text-foreground/55">Score submission not started.</span> : null}
+        </div>
 
         <div className="gm-anim-fade-up gm-delay-1 flex gap-2">
           <StatTile

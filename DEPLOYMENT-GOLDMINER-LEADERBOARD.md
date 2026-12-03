@@ -20,15 +20,16 @@ Daily: 00:00 to next 00:00 UTC+7. Weekly: Monday 00:00 to next Monday 00:00 UTC+
 1. Back up the currently deployed `register-backend` server file and database.
 2. In phpMyAdmin, select `h6c7d2f7b2_account` and run `database/goldminer_leaderboard.sql`.
 3. Deploy `backend/server.js` as the updated `register-backend` server file. Keep the existing `.env` values. No new environment variable is required.
-4. Deploy the frontend project to the existing Vercel project `goldminer-kappa`. API base remains `https://chototpi.site/register-backend`.
+4. Deploy the frontend project to the existing Vercel project `goldminer-kappa`. API base remains `https://chototpi.site/register-backend` (do not append `/api/goldminer`; frontend appends endpoint paths itself).
 5. Restart the Node.js application on DirectAdmin.
-6. Test in Pi Browser: sign in, complete a run, verify the score appears in the selected period leaderboard. For a completed previous period, test a qualifying account's claim using a valid Pi wallet address.
+6. Test in Pi Browser: sign in, complete a run, verify the score appears in the selected period leaderboard. For a completed previous period, test a qualifying account: only eligible accounts should see the Claim button; clicking it opens the wallet-address modal.
 
 ## API endpoints
 - `POST /register-backend/api/goldminer/scores` — Pi Bearer token; JSON `{ runId, score, level, durationSeconds? }`.
 - `GET /register-backend/api/goldminer/leaderboard?period=daily|weekly|monthly&limit=20` — public read.
 - `GET /register-backend/api/goldminer/me` — Pi Bearer token; server-side stats and recent claims.
-- `POST /register-backend/api/goldminer/rewards/claim` — Pi Bearer token; JSON `{ period, periodKey, walletAddress }`. Server checks final rank and prize and inserts a pending claim.
+- `GET /register-backend/api/goldminer/rewards/eligibility?period=daily|weekly|monthly` — Pi Bearer token; returns eligibility for the previous completed period and the server-calculated prize.
+- `POST /register-backend/api/goldminer/rewards/claim` — Pi Bearer token; JSON `{ period, walletAddress }`. Server calculates the previous completed period, checks final rank and prize, and inserts a pending claim.
 
 ## Important security limitation
 The browser still runs the game simulation and submits the score. Pi authentication proves which Pi account submitted a run; the unique `runId`, rate limits and basic input bounds reduce accidental/repeated submissions, but do not prove that the score was earned honestly. A determined player can modify client code or fabricate a score. Strong anti-cheat requires server-authoritative gameplay or replay validation.

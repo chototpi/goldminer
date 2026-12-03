@@ -10,7 +10,7 @@ interface GmValue {
   ready: boolean
   storageTrouble: boolean
   record: GameRecord
-  submitRun: (level: number, score: number, runId: string, durationSeconds: number) => void
+  submitRun: (level: number, score: number, runId: string, durationSeconds: number) => Promise<void>
 }
 
 const GmContext = createContext<GmValue | undefined>(undefined)
@@ -75,10 +75,13 @@ export function GmProvider({ children }: { children: ReactNode }) {
       recordRef.current = next
       setRecord(next)
       writer.now(recordToBlob(next))
-      void api.post("/api/goldminer/scores", {
+      return api.post("/api/goldminer/scores", {
         runId, score: Math.max(0, Math.round(score)), level: Math.max(1, Math.floor(level)), durationSeconds,
+      }).then(({ data }) => {
+        if (!data?.recorded) throw new Error("The server did not confirm this game score.")
       }).catch((error) => {
         console.error("[Gold Miner] Score submission failed:", error)
+        throw error
       })
     },
     [writer],

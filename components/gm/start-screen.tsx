@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { api } from "@/lib/api"
 import { formatScore } from "@/lib/gm/data"
 import {
@@ -13,6 +13,10 @@ import {
   StatTile,
 } from "@/components/gm/ui"
 import type { GameRecord } from "@/lib/gm/data"
+import { usePiAuth } from "@/contexts/pi-auth-context"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
 
 type RankingPeriod = "daily" | "weekly" | "monthly"
 
@@ -30,6 +34,10 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
   const [walletAddress, setWalletAddress] = useState("")
   const [claimMessage, setClaimMessage] = useState("")
   const [claiming, setClaiming] = useState(false)
+  const [claimOpen, setClaimOpen] = useState(false)
+  const [eligibility, setEligibility] = useState<any>(null)
+  const [eligibilityLoading, setEligibilityLoading] = useState(false)
+  const { isAuthenticated } = usePiAuth()
   const fresh = record.games === 0
 
   useEffect(() => {
@@ -37,39 +45,43 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     setLoadingBoard(true)
     setBoardError("")
     api.get(`/api/goldminer/leaderboard?period=${period}&limit=20`)
-      .then(({ data }) => { if (active) setLeaderboard(data.leaderboard || []) })
-      .catch(() => { if (active) setBoardError("Could not load rankings. Please try again.") })
+      .then(({ data }) => { if (active) setLeaderboard(Array.isArray(data?.leaderboard) ? data.leaderboard : []) })
+      .catch((error: any) => {
+        if (active) {
+          const detail = error?.data?.error || error?.message
+          setBoardError(detail ? `Could not load rankings: ${detail}` : "Could not load rankings. Please try again.")
+        }
+      })
       .finally(() => { if (active) setLoadingBoard(false) })
     return () => { active = false }
   }, [period])
 
-  const completedPeriodKey = useMemo(() => {
-    const now = new Date()
-    const local = new Date(now.getTime() + 7 * 60 * 60 * 1000)
-    if (period === "daily") {
-      local.setUTCDate(local.getUTCDate() - 1)
-      return `${local.getUTCFullYear()}-${String(local.getUTCMonth()+1).padStart(2,"0")}-${String(local.getUTCDate()).padStart(2,"0")}`
-    }
-    if (period === "monthly") {
-      local.setUTCDate(1)
-      local.setUTCMonth(local.getUTCMonth() - 1)
-      return `${local.getUTCFullYear()}-${String(local.getUTCMonth()+1).padStart(2,"0")}`
-    }
-    const weekday = local.getUTCDay() || 7
-    local.setUTCDate(local.getUTCDate() - weekday - 6)
-    return `${local.getUTCFullYear()}-${String(local.getUTCMonth()+1).padStart(2,"0")}-${String(local.getUTCDate()).padStart(2,"0")}`
-  }, [period])
+  useEffect(() => {
+    let active = true
+    setEligibility(null)
+    if (!isAuthenticated) return
+    setEligibilityLoading(true)
+    api.get(`/api/goldminer/rewards/eligibility?period=${period}`)
+      .then(({ data }) => { if (active) setEligibility(data) })
+      .catch((error: any) => {
+        if (active) setEligibility({ error: error?.data?.error || error?.message || "Unable to check prize eligibility" })
+      })
+      .finally(() => { if (active) setEligibilityLoading(false) })
+    return () => { active = false }
+  }, [period, isAuthenticated])
 
   const submitClaim = async () => {
     setClaimMessage("")
     setClaiming(true)
     try {
       const { data } = await api.post("/api/goldminer/rewards/claim", {
-        period, periodKey: completedPeriodKey, walletAddress: walletAddress.trim(),
+        period, walletAddress: walletAddress.trim(),
       })
       setClaimMessage(`Claim submitted: rank #${data.rank}, ${data.amountPi} Pi. Status: pending admin review.`)
+      setEligibility({ eligible: false, alreadyClaimed: true, status: "pending" })
+      setClaimOpen(false)
     } catch (error: any) {
-      setClaimMessage(error?.data?.error || "Unable to submit claim. Please check your wallet address.")
+      setClaimMessage(error?.data?.error || error?.message || "Unable to submit claim. Please check your wallet address.")
     } finally {
       setClaiming(false)
     }
@@ -155,23 +167,51 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
           </div>
         </Card>
 
-        <Card className="gm-anim-fade-up gm-delay-2">
-          <h2 className="gm-display text-lg">Claim a completed-period prize</h2>
-          <p className="mt-1 text-xs leading-relaxed text-foreground/60">
-            Only the final Top 3 for the previous {period} period can claim. Rewards are submitted for admin review.
-          </p>
-          <input
-            value={walletAddress}
-            onChange={(event) => setWalletAddress(event.target.value.toUpperCase())}
-            placeholder="Pi wallet address (G...)"
-            autoComplete="off"
-            className="mt-3 w-full rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-sm outline-none focus:border-primary"
-          />
-          <Button className="mt-2 w-full" disabled={claiming || walletAddress.trim().length !== 56} onClick={submitClaim}>
-            {claiming ? "Submitting…" : "Submit reward claim"}
-          </Button>
-          {claimMessage ? <p className="mt-2 break-words text-xs text-foreground/70">{claimMessage}</p> : null}
-        </Card>
+        {eligibilityLoading ? (
+          <p className="text-center text-xs text-foreground/55">Checking prize eligibility…</p>
+        ) : eligibility?.eligible ? (
+          <Card className="gm-anim-fade-up gm-delay-2">
+            <h2 className="gm-display text-lg">You won a {period} prize!</h2>
+            <p className="mt-1 text-sm text-foreground/65">
+              Rank #{eligibility.rank} · {eligibility.amountPi} Pi · Previous completed period
+            </p>
+            <Button className="mt-3 w-full" onClick={() => { setClaimMessage(""); setClaimOpen(true) }}>
+              Claim {eligibility.amountPi} Pi
+            </Button>
+          </Card>
+        ) : eligibility?.alreadyClaimed ? (
+          <p className="text-center text-xs text-foreground/55">Your {period} prize claim is {eligibility.status || "already submitted"}.</p>
+        ) : eligibility?.error ? (
+          <p className="text-center text-xs text-red-500">{eligibility.error}</p>
+        ) : null}
+
+        {claimMessage ? <p className="break-words text-center text-xs text-foreground/70">{claimMessage}</p> : null}
+
+        <Dialog open={claimOpen} onOpenChange={setClaimOpen}>
+          <DialogContent className="rounded-2xl">
+            <DialogHeader>
+              <DialogTitle className="gm-display text-xl">Claim {eligibility?.amountPi || ""} Pi reward</DialogTitle>
+              <DialogDescription>
+                You qualified for rank #{eligibility?.rank}. Enter your Pi Mainnet wallet address. Your request will be saved as pending admin review.
+              </DialogDescription>
+            </DialogHeader>
+            <input
+              value={walletAddress}
+              onChange={(event) => setWalletAddress(event.target.value.trim().toUpperCase())}
+              placeholder="Pi wallet address (G...)"
+              autoComplete="off"
+              maxLength={56}
+              className="w-full rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-sm outline-none focus:border-primary"
+            />
+            <p className="text-[11px] text-foreground/55">Wallet address must contain 56 characters and start with G.</p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setClaimOpen(false)}>Cancel</Button>
+              <Button disabled={claiming || !/^G[A-Z2-7]{55}$/.test(walletAddress.trim())} onClick={submitClaim}>
+                {claiming ? "Submitting…" : "Confirm claim"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <div className="gm-anim-fade-up gm-delay-2 flex gap-2">
           <StatTile
