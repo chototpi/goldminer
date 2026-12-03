@@ -88,7 +88,7 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     let active = true
     setLoadingBoard(true)
     setBoardError("")
-    api.get<BoardResponse>(`/api/goldminer/leaderboard?period=${period}&limit=10`)
+    api.get<BoardResponse>(`/api/goldminer/leaderboard?period=${period}&limit=100`)
       .then(({ data }) => { if (active) setLeaderboard(data.leaderboard || []) })
       .catch((error) => {
         if (active) {
@@ -258,7 +258,7 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
               </div>
               <p className="mt-1 text-xs text-foreground/60">{periodDescription}</p>
             </div>
-            <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Live Top 10</span>
+            <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Live Top 100</span>
           </div>
           <div className="mx-4 mt-4 grid grid-cols-3 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
             {PERIODS.map((item) => (

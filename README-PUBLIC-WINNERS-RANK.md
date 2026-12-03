@@ -3,7 +3,7 @@
 ## Frontend
 - Previous Winners is a compact list styled like the live Leaderboard.
 - Displays all three completed periods (Yesterday, Last week, Last month), each with rank, username, and Pi prize.
-- Live Leaderboard remains a separate current-period Top 10 list with vertical scrolling.
+- Live Leaderboard remains a separate current-period Top 100 list with vertical scrolling.
 - Restores the existing completed-period reward claim UI and submission flow: wallet address input, Submit reward claim button, POST `/api/goldminer/rewards/claim`, and pending-admin-review confirmation.
 - Claim eligibility, rank and amount remain validated by the backend. The frontend does not determine or award prizes.
 

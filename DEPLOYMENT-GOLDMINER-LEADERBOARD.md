@@ -16,7 +16,7 @@
 
 ## Endpoints
 - `POST /register-backend/api/goldminer/scores` — Bearer Pi access token; body `{ runId, score, level, durationSeconds? }`.
-- `GET /register-backend/api/goldminer/leaderboard?period=daily|weekly|monthly&limit=20` — public read.
+- `GET /register-backend/api/goldminer/leaderboard?period=daily|weekly|monthly&limit=100` — public read.
 - `GET /register-backend/api/goldminer/me` — Bearer Pi access token; personal server-side stats.
 
 ## Security note

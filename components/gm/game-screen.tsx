@@ -90,6 +90,13 @@ export function GameScreen({
   const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
   const [boosterMessage, setBoosterMessage] = useState("")
   const [adStatus, setAdStatus] = useState<RewardedAdStatus | null>(null)
+
+  // Automatically dismiss booster notifications after six seconds.
+  useEffect(() => {
+    if (!boosterMessage) return
+    const timeoutId = window.setTimeout(() => setBoosterMessage(""), 6000)
+    return () => window.clearTimeout(timeoutId)
+  }, [boosterMessage])
   const bombsRemainingRef = useRef(bombsRemaining)
   bombsRemainingRef.current = bombsRemaining
   const gameRef = useRef<GameState>(createGame(level, seed, bombsRemaining))
@@ -523,7 +530,6 @@ export function GameScreen({
       {boosterMessage && !selectedBooster && !boosterBusy ? (
         <div className="fixed bottom-5 left-1/2 z-40 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border-2 border-[color:var(--gm-line)] bg-card px-4 py-3 text-center text-sm font-semibold shadow-xl" role="status">
           {boosterMessage}
-          <button type="button" className="ml-3 underline" onClick={() => setBoosterMessage("")}>OK</button>
         </div>
       ) : null}
 
