@@ -16,9 +16,9 @@ import type { GameRecord } from "@/lib/gm/data"
 type RankingPeriod = "daily" | "weekly" | "monthly"
 
 const PERIODS: { id: RankingPeriod; label: string }[] = [
-  { id: "daily", label: "Ngày" },
-  { id: "weekly", label: "Tuần" },
-  { id: "monthly", label: "Tháng" },
+  { id: "daily", label: "Daily" },
+  { id: "weekly", label: "Weekly" },
+  { id: "monthly", label: "Monthly" },
 ]
 
 export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: () => void }) {
@@ -26,9 +26,9 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
   const fresh = record.games === 0
 
   const periodDescription = {
-    daily: "Thành tích được tính trong ngày hôm nay",
-    weekly: "Thành tích được tính trong tuần này",
-    monthly: "Thành tích được tính trong tháng này",
+    daily: "Scores recorded today",
+    weekly: "Scores recorded this week",
+    monthly: "Scores recorded this month",
   }[period]
 
   return (

@@ -129,6 +129,7 @@ export function GameScreen({
     setHud(snapshotOf(gameRef.current))
     setBoosterMessage(`${GOLD_MINER_BOOSTERS[type].label} activated!`)
     setSelectedBooster(null)
+    setPaused(false)
   }
 
   const watchAdForBooster = async () => {
@@ -253,12 +254,13 @@ export function GameScreen({
         e.preventDefault()
         blast()
       } else if (e.key === "Escape" || e.key === "p" || e.key === "P") {
+        if (selectedBooster) return
         setPaused((v) => !v)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [drop, blast])
+  }, [drop, blast, selectedBooster])
 
   useEffect(() => {
     const onHide = () => {
@@ -390,7 +392,7 @@ export function GameScreen({
         <div className="grid grid-cols-4 items-stretch gap-1.5">
           <button
             type="button"
-            onClick={() => { setBoosterMessage(""); setSelectedBooster("time_15s") }}
+            onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("time_15s") }}
             disabled={outcome !== "none"}
             className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-1 py-2 text-center text-xs font-bold disabled:opacity-40"
             aria-label="Get 15 extra seconds"
@@ -400,7 +402,7 @@ export function GameScreen({
           </button>
           <button
             type="button"
-            onClick={() => { setBoosterMessage(""); setSelectedBooster("gold_x2") }}
+            onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("gold_x2") }}
             disabled={outcome !== "none" || goldMultiplier >= 2}
             className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-primary px-1 py-2 text-center text-xs font-bold text-primary-foreground disabled:opacity-40"
             aria-label="Get double gold rewards"
@@ -410,7 +412,7 @@ export function GameScreen({
           </button>
           <button
             type="button"
-            onClick={() => { setBoosterMessage(""); setSelectedBooster("bomb_1") }}
+            onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("bomb_1") }}
             disabled={outcome !== "none"}
             className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-accent px-1 py-2 text-center text-xs font-bold text-accent-foreground disabled:opacity-40"
             aria-label="Get one extra bomb"
@@ -460,7 +462,7 @@ export function GameScreen({
               </div>
               <button
                 type="button"
-                onClick={() => { if (!boosterBusy) setSelectedBooster(null) }}
+                onClick={() => { if (!boosterBusy) { setSelectedBooster(null); setPaused(false) } }}
                 disabled={!!boosterBusy}
                 className="rounded-lg border border-[color:var(--gm-line)] px-3 py-1 text-sm font-bold disabled:opacity-40"
                 aria-label="Close Booster options"
@@ -495,7 +497,7 @@ export function GameScreen({
               </p>
             ) : null}
             {boosterMessage ? <p className="mt-3 text-center text-xs font-semibold" aria-live="polite">{boosterMessage}</p> : null}
-            <p className="mt-3 text-center text-[10px] text-foreground/50">The game continues while you choose an option.</p>
+            <p className="mt-3 text-center text-[10px] text-foreground/50">The game is paused while you choose an option.</p>
           </section>
         </div>
       ) : null}
