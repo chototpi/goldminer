@@ -14,6 +14,9 @@ import {
   StatTile,
 } from "@/components/gm/ui"
 import type { GameRecord } from "@/lib/gm/data"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
 
 type RankingPeriod = "daily" | "weekly" | "monthly"
 type BoardRow = { rank: number; username: string; score: number; level: number; runs: number }
@@ -21,6 +24,10 @@ type Winner = { rank: number; username: string; amountPi: number; score: number 
 type WinnersResponse = { success: boolean; periods: Record<RankingPeriod, { periodKey: string; winners: Winner[] }> }
 type BoardResponse = { success: boolean; period: RankingPeriod; leaderboard: BoardRow[] }
 type RankResponse = { success: boolean; period: RankingPeriod; periodKey: string; rank: number | null; totalPlayers: number }
+type EligibilityResponse = {
+  success: boolean; eligible: boolean; alreadyClaimed?: boolean; status?: string | null;
+  period: RankingPeriod; periodKey: string; rank?: number; amountPi?: number
+}
 
 const PERIODS: { id: RankingPeriod; label: string }[] = [
   { id: "daily", label: "Daily" },
@@ -52,6 +59,7 @@ function dateLabel(periodKey: string, period: RankingPeriod) {
 
 export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: () => void }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
+  const [previousPeriod, setPreviousPeriod] = useState<RankingPeriod>("daily")
   const [winners, setWinners] = useState<WinnersResponse["periods"] | null>(null)
   const [leaderboard, setLeaderboard] = useState<BoardRow[]>([])
   const [myRank, setMyRank] = useState<RankResponse | null>(null)
@@ -61,6 +69,9 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
   const [walletAddress, setWalletAddress] = useState("")
   const [claimMessage, setClaimMessage] = useState("")
   const [claiming, setClaiming] = useState(false)
+  const [claimOpen, setClaimOpen] = useState(false)
+  const [eligibility, setEligibility] = useState<EligibilityResponse | null>(null)
+  const [loadingEligibility, setLoadingEligibility] = useState(false)
   const { isAuthenticated } = usePiAuth()
   const fresh = record.games === 0
 
@@ -97,14 +108,32 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     return () => { active = false }
   }, [period, isAuthenticated])
 
+  useEffect(() => {
+    let active = true
+    setEligibility(null)
+    if (!isAuthenticated) {
+      setLoadingEligibility(false)
+      return () => { active = false }
+    }
+    setLoadingEligibility(true)
+    api.get<EligibilityResponse>(`/api/goldminer/rewards/eligibility?period=${previousPeriod}`)
+      .then(({ data }) => { if (active) setEligibility(data) })
+      .catch((error) => {
+        if (active) setEligibility(null)
+        console.error("[Gold Miner] Could not check reward eligibility:", error)
+      })
+      .finally(() => { if (active) setLoadingEligibility(false) })
+    return () => { active = false }
+  }, [previousPeriod, isAuthenticated])
+
   const completedPeriodKey = useMemo(() => {
     const now = new Date()
     const local = new Date(now.getTime() + 7 * 60 * 60 * 1000)
-    if (period === "daily") {
+    if (previousPeriod === "daily") {
       local.setUTCDate(local.getUTCDate() - 1)
       return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`
     }
-    if (period === "monthly") {
+    if (previousPeriod === "monthly") {
       local.setUTCDate(1)
       local.setUTCMonth(local.getUTCMonth() - 1)
       return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}`
@@ -112,18 +141,20 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     const weekday = local.getUTCDay() || 7
     local.setUTCDate(local.getUTCDate() - weekday - 6)
     return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`
-  }, [period])
+  }, [previousPeriod])
 
   const submitClaim = async () => {
     setClaimMessage("")
     setClaiming(true)
     try {
       const { data } = await api.post("/api/goldminer/rewards/claim", {
-        period,
+        period: previousPeriod,
         periodKey: completedPeriodKey,
         walletAddress: walletAddress.trim(),
       })
       setClaimMessage(`Claim submitted: rank #${data.rank}, ${data.amountPi} Pi. Status: pending admin review.`)
+      setClaimOpen(false)
+      setEligibility((current) => current ? { ...current, eligible: false, alreadyClaimed: true, status: "pending" } : current)
     } catch (error: any) {
       setClaimMessage(error?.data?.error || "Unable to submit claim. Please check your wallet address.")
     } finally {
@@ -166,17 +197,23 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
             </div>
             <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Winners</span>
           </div>
+          <div className="mx-4 mt-4 grid grid-cols-3 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
+            {PERIODS.map((item) => (
+              <button key={item.id} type="button" onClick={() => setPreviousPeriod(item.id)} aria-pressed={previousPeriod === item.id}
+                className={`rounded-lg px-2 py-2.5 text-[10px] font-extrabold uppercase tracking-wide transition-all ${previousPeriod === item.id ? "bg-primary text-primary-foreground shadow-[0_2px_0_var(--gm-line)]" : "text-foreground/65 hover:bg-card hover:text-foreground"}`}>
+                {item.id === "daily" ? "Yesterday" : item.id === "weekly" ? "Last week" : "Last month"}
+              </button>
+            ))}
+          </div>
           <div className="px-4 pb-3 pt-3">
-            {PERIODS.map((item) => {
-              const periodWinners = winners?.[item.id]
+            {(() => {
+              const periodWinners = winners?.[previousPeriod]
               return (
-                <section key={item.id} className="py-2 first:pt-0">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                      {item.id === "daily" ? "Yesterday" : item.id === "weekly" ? "Last week" : "Last month"}
-                    </h3>
+                <>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary">{PERIOD_LABELS[previousPeriod]}</span>
                     <span className="text-[10px] text-foreground/50">
-                      {periodWinners ? dateLabel(periodWinners.periodKey, item.id) : loadingWinners ? "Loading…" : "No completed period"}
+                      {periodWinners ? dateLabel(periodWinners.periodKey, previousPeriod) : loadingWinners ? "Loading…" : "No completed period"}
                     </span>
                   </div>
                   {[1, 2, 3].map((rank) => {
@@ -188,13 +225,24 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
                           <p className="truncate text-sm font-bold">{winner?.username || (loadingWinners ? "Loading…" : "—")}</p>
                           <p className="text-[10px] text-foreground/50">{rank === 1 ? "1st place" : rank === 2 ? "2nd place" : "3rd place"}</p>
                         </div>
-                        <span className="gm-nums text-sm font-bold text-primary">{winner ? `${winner.amountPi} π` : `${PRIZES[item.id][rank - 1]} π`}</span>
+                        <span className="gm-nums text-sm font-bold text-primary">{winner ? `${winner.amountPi} π` : `${PRIZES[previousPeriod][rank - 1]} π`}</span>
                       </div>
                     )
                   })}
-                </section>
+                </>
               )
-            })}
+            })()}
+            {isAuthenticated && eligibility?.eligible && eligibility.period === previousPeriod ? (
+              <Button className="mt-3 w-full" onClick={() => { setClaimMessage(""); setClaimOpen(true) }}>
+                Claim {eligibility.amountPi} π prize
+              </Button>
+            ) : null}
+            {isAuthenticated && loadingEligibility ? (
+              <p className="mt-2 text-center text-[10px] text-foreground/50">Checking claim eligibility…</p>
+            ) : null}
+            {isAuthenticated && eligibility?.alreadyClaimed && eligibility.period === previousPeriod ? (
+              <p className="mt-2 text-center text-[10px] text-foreground/55">Your claim for this period has already been submitted.</p>
+            ) : null}
           </div>
           <div className="border-t-2 border-[color:var(--gm-line)] bg-secondary/70 px-4 py-2.5 text-center text-[10px] text-foreground/55">
             Final results from completed periods · Current rankings below may change
@@ -237,23 +285,31 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
           </div>
         </Card>
 
-        <Card className="gm-anim-fade-up gm-delay-2">
-          <h2 className="gm-display text-lg">Claim a completed-period prize</h2>
-          <p className="mt-1 text-xs leading-relaxed text-foreground/60">
-            Only the final Top 3 for the previous {period} period can claim. Rewards are submitted for admin review.
-          </p>
-          <input
-            value={walletAddress}
-            onChange={(event) => setWalletAddress(event.target.value.toUpperCase())}
-            placeholder="Pi wallet address (G...)"
-            autoComplete="off"
-            className="mt-3 w-full rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-sm outline-none focus:border-primary"
-          />
-          <Button className="mt-2 w-full" disabled={claiming || walletAddress.trim().length !== 56} onClick={submitClaim}>
-            {claiming ? "Submitting…" : "Submit reward claim"}
-          </Button>
-          {claimMessage ? <p className="mt-2 break-words text-xs text-foreground/70">{claimMessage}</p> : null}
-        </Card>
+        <Dialog open={claimOpen} onOpenChange={(open) => { if (!claiming) setClaimOpen(open) }}>
+          <DialogContent className="max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card">
+            <DialogHeader>
+              <DialogTitle className="gm-display text-xl">Claim your prize</DialogTitle>
+              <DialogDescription>
+                You ranked #{eligibility?.rank} in {PERIOD_LABELS[previousPeriod]}. Enter your Pi wallet address to submit your {eligibility?.amountPi} Pi reward claim for admin review.
+              </DialogDescription>
+            </DialogHeader>
+            <input
+              value={walletAddress}
+              onChange={(event) => setWalletAddress(event.target.value.toUpperCase().replace(/\s/g, ""))}
+              placeholder="Pi wallet address (G...)"
+              autoComplete="off"
+              maxLength={56}
+              className="w-full rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-sm outline-none focus:border-primary"
+            />
+            {claimMessage ? <p className="break-words text-xs text-destructive">{claimMessage}</p> : null}
+            <DialogFooter className="flex-col-reverse sm:flex-row">
+              <Button variant="outline" disabled={claiming} onClick={() => setClaimOpen(false)}>Cancel</Button>
+              <Button disabled={claiming || !/^G[A-Z2-7]{55}$/.test(walletAddress.trim())} onClick={submitClaim}>
+                {claiming ? "Submitting…" : "Confirm claim"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <div className="gm-anim-fade-up gm-delay-2 flex gap-2">
           <StatTile label="Personal best level" value={record.bestLevel > 0 ? String(record.bestLevel) : "—"} icon={<IconLayers className="h-3.5 w-3.5" />} />
