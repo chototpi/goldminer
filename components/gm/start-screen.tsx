@@ -1,45 +1,45 @@
 "use client"
 
-import { ITEM_SPEC, formatScore } from "@/lib/gm/data"
+import { useState } from "react"
+import { formatScore } from "@/lib/gm/data"
 import {
   Button,
   Card,
   GoldMinerLogo,
-  IconArrowDown,
-  IconBomb,
   IconLayers,
   IconPlay,
-  IconSparkle,
   IconTrophy,
-  Pill,
   StatTile,
 } from "@/components/gm/ui"
 import type { GameRecord } from "@/lib/gm/data"
 
-const GUIDE: { name: string; note: string; tone: "gold" | "accent" | "muted" | "bad" }[] = [
-  { name: "Gold nuggets", note: "Bigger nugget, bigger score — but a much slower haul.", tone: "gold" },
-  { name: "Diamonds", note: `${ITEM_SPEC.diamond.points} points and they fly up fast.`, tone: "accent" },
-  { name: "Rocks", note: "Almost worthless and heavy. Blow them up.", tone: "muted" },
-  { name: "Lucky bag", note: "A bonus, a fast-pull charge… or just a carrot.", tone: "gold" },
-  { name: "Wild boar", note: "Trots around. Worth a lot when it carries a gem.", tone: "accent" },
-  { name: "Dynamite barrel", note: "Touch it and everything nearby is gone.", tone: "bad" },
+type RankingPeriod = "daily" | "weekly" | "monthly"
+
+const PERIODS: { id: RankingPeriod; label: string }[] = [
+  { id: "daily", label: "Ngày" },
+  { id: "weekly", label: "Tuần" },
+  { id: "monthly", label: "Tháng" },
 ]
 
 export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: () => void }) {
+  const [period, setPeriod] = useState<RankingPeriod>("daily")
   const fresh = record.games === 0
+
+  const periodDescription = {
+    daily: "Thành tích được tính trong ngày hôm nay",
+    weekly: "Thành tích được tính trong tuần này",
+    monthly: "Thành tích được tính trong tháng này",
+  }[period]
+
   return (
     <main className="gm-app-bg gm-safe-top gm-safe-bottom min-h-[100dvh]">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 pb-8 pt-8">
-        <header className="gm-anim-fade-up flex flex-col items-center gap-3 text-center">
-          <GoldMinerLogo className="gm-anim-bob h-20 w-20" />
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 pb-8 pt-7">
+        <header className="gm-anim-fade-up flex flex-col items-center gap-2 text-center">
+          <GoldMinerLogo className="gm-anim-bob h-[4.5rem] w-[4.5rem]" />
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Arcade mining</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-primary">Classic arcade</p>
             <h1 className="gm-display text-4xl leading-tight">Gold Miner</h1>
           </div>
-          <p className="max-w-xs text-pretty text-sm leading-relaxed text-foreground/75">
-            Swing the claw, time your drop and haul up enough treasure to beat every level&apos;s target before the
-            clock runs out.
-          </p>
         </header>
 
         <Button size="lg" className="gm-anim-fade-up gm-delay-1 w-full text-lg" onClick={onPlay}>
@@ -47,70 +47,71 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
           {fresh ? "Play" : "Play again"}
         </Button>
 
-        <div className="gm-anim-fade-up gm-delay-1 flex gap-2">
+        <Card className="gm-anim-fade-up gm-delay-1 !p-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-4 pt-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <IconTrophy className="h-5 w-5 text-primary" />
+                <h2 className="gm-display text-xl">Leaderboard</h2>
+              </div>
+              <p className="mt-1 text-xs text-foreground/60">{periodDescription}</p>
+            </div>
+            <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">
+              Top players
+            </span>
+          </div>
+
+          <div className="mx-4 mt-4 grid grid-cols-3 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
+            {PERIODS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setPeriod(item.id)}
+                aria-pressed={period === item.id}
+                className={`rounded-lg px-2 py-2.5 text-sm font-bold transition-all ${
+                  period === item.id
+                    ? "bg-primary text-primary-foreground shadow-[0_2px_0_var(--gm-line)]"
+                    : "text-foreground/65 hover:bg-card hover:text-foreground"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col items-center px-5 py-8 text-center">
+            <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full border-2 border-[color:var(--gm-line)] bg-secondary text-primary">
+              <IconTrophy className="h-8 w-8" />
+            </div>
+            <h3 className="gm-display text-lg">The mine is waiting for its champions</h3>
+            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-foreground/65">
+              Rankings will appear here once player scores are connected to the leaderboard.
+            </p>
+            <span className="mt-4 rounded-full bg-secondary px-3 py-1.5 text-[11px] font-semibold text-foreground/60">
+              {period === "daily" ? "Daily rankings" : period === "weekly" ? "Weekly rankings" : "Monthly rankings"}
+            </span>
+          </div>
+          <div className="border-t-2 border-[color:var(--gm-line)] bg-secondary/70 px-4 py-3 text-center text-[11px] text-foreground/55">
+            Play a round and set a new high score!
+          </div>
+        </Card>
+
+        <div className="gm-anim-fade-up gm-delay-2 flex gap-2">
           <StatTile
-            label="Best level"
+            label="Personal best level"
             value={record.bestLevel > 0 ? String(record.bestLevel) : "—"}
             icon={<IconLayers className="h-3.5 w-3.5" />}
           />
           <StatTile
-            label="High score"
+            label="Personal high score"
             value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"}
             icon={<IconTrophy className="h-3.5 w-3.5" />}
           />
         </div>
 
-        <Card className="gm-anim-fade-up gm-delay-2">
-          <h2 className="gm-display text-lg">How to dig</h2>
-          <ul className="mt-2 flex flex-col gap-2.5 text-sm text-foreground/80">
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 text-primary">
-                <IconArrowDown className="h-5 w-5" />
-              </span>
-              <span>
-                <strong className="font-bold text-foreground">Drop the hook</strong> — tap the mine, or press the Down
-                arrow or Space.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 text-accent">
-                <IconBomb className="h-5 w-5" />
-              </span>
-              <span>
-                <strong className="font-bold text-foreground">Throw dynamite</strong> — press the Up arrow to destroy a
-                heavy load you regret. Charges are limited each level.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 text-primary">
-                <IconSparkle className="h-5 w-5" />
-              </span>
-              <span>
-                <strong className="font-bold text-foreground">Beat the target</strong> — hit it before time runs out and
-                you drop into a deeper, tougher mine.
-              </span>
-            </li>
-          </ul>
-        </Card>
-
-        <Card className="gm-anim-fade-up gm-delay-2">
-          <h2 className="gm-display text-lg">What&apos;s down there</h2>
-          <ul className="mt-2 flex flex-col gap-2">
-            {GUIDE.map((row) => (
-              <li key={row.name} className="flex items-start gap-2">
-                <Pill tone={row.tone} className="mt-0.5 shrink-0">
-                  {row.name}
-                </Pill>
-                <span className="text-sm leading-snug text-foreground/75">{row.note}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
         {record.games > 0 ? (
           <p className="gm-nums text-center text-xs text-foreground/55">
-            {record.games} {record.games === 1 ? "run" : "runs"} dug · {formatScore(record.lifetime)} treasure lifted in
-            total
+            {record.games} {record.games === 1 ? "run" : "runs"} played · {formatScore(record.lifetime)} total treasure collected
           </p>
         ) : null}
       </div>
