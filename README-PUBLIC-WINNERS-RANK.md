@@ -1,29 +1,21 @@
-# Gold Miner – Public Winners & Live Rank Update
+# Gold Miner – Compact Previous Winners + Existing Claim Flow
 
-## Included
-- Public Previous Winners panel above the live leaderboard, with Daily / Weekly / Monthly tabs.
-- Shows the top three usernames, rank and Pi prize for the previous completed period.
-- Live leaderboard remains a separate current-period Top 10 list with vertical scrolling.
-- Adds a `Your rank` stat tile beside Personal High Score; it reflects the authenticated user's current-period position for the selected period.
-- Backend public winners endpoint does not require authentication; personal-rank endpoint verifies the Pi access token.
-- Uses `pi_uid` for all score-table queries and preserves the separate reward-claims / booster logic.
+## Frontend
+- Previous Winners is a compact list styled like the live Leaderboard.
+- Displays all three completed periods (Yesterday, Last week, Last month), each with rank, username, and Pi prize.
+- Live Leaderboard remains a separate current-period Top 10 list with vertical scrolling.
+- Restores the existing completed-period reward claim UI and submission flow: wallet address input, Submit reward claim button, POST `/api/goldminer/rewards/claim`, and pending-admin-review confirmation.
+- Claim eligibility, rank and amount remain validated by the backend. The frontend does not determine or award prizes.
 
-## Backend deployment
-Replace the existing DirectAdmin `server.js` with the included `server.js`, then restart the Node.js application.
-
-New endpoints:
+## Backend
+Includes the `pi_uid` score-table fix and public-winners/current-rank endpoints:
 - `GET /register-backend/api/goldminer/rewards/public-winners`
 - `GET /register-backend/api/goldminer/my-rank?period=daily|weekly|monthly`
+- Existing `POST /register-backend/api/goldminer/rewards/claim` is preserved unchanged.
 
-The existing leaderboard endpoint remains:
-- `GET /register-backend/api/goldminer/leaderboard?period=daily|weekly|monthly&limit=10`
+## Deploy
+1. Deploy `frontend/` to Vercel.
+2. Replace DirectAdmin backend `server.js` with `backend/server.js` and restart the Node.js app.
+3. No database migration is required.
 
-## Frontend deployment
-Use the included frontend project files. Commit/push to GitHub and let Vercel deploy as usual.
-
-## Important behavior
-- Previous Winners are calculated from completed periods: yesterday, previous Monday–Sunday week, and previous calendar month (UTC+7).
-- Live Leaderboard shows current-period rankings and can change until the period ends.
-- `Your rank` is current-period rank, not a final prize confirmation.
-- Prize amounts are read from the existing backend constants: Daily 4/2/1 Pi, Weekly 20/10/5 Pi, Monthly 40/20/10 Pi.
-- No DB migration is required. The existing `goldminer_scores` schema must use `pi_uid` as in the provided export.
+The winners display is public. Claim submission still uses the existing backend validation and admin-review process. This package does not make Pi payouts.

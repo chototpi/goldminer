@@ -58,6 +58,9 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
   const [loadingWinners, setLoadingWinners] = useState(true)
   const [loadingBoard, setLoadingBoard] = useState(true)
   const [boardError, setBoardError] = useState("")
+  const [walletAddress, setWalletAddress] = useState("")
+  const [claimMessage, setClaimMessage] = useState("")
+  const [claiming, setClaiming] = useState(false)
   const { isAuthenticated } = usePiAuth()
   const fresh = record.games === 0
 
@@ -94,6 +97,40 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     return () => { active = false }
   }, [period, isAuthenticated])
 
+  const completedPeriodKey = useMemo(() => {
+    const now = new Date()
+    const local = new Date(now.getTime() + 7 * 60 * 60 * 1000)
+    if (period === "daily") {
+      local.setUTCDate(local.getUTCDate() - 1)
+      return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`
+    }
+    if (period === "monthly") {
+      local.setUTCDate(1)
+      local.setUTCMonth(local.getUTCMonth() - 1)
+      return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}`
+    }
+    const weekday = local.getUTCDay() || 7
+    local.setUTCDate(local.getUTCDate() - weekday - 6)
+    return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`
+  }, [period])
+
+  const submitClaim = async () => {
+    setClaimMessage("")
+    setClaiming(true)
+    try {
+      const { data } = await api.post("/api/goldminer/rewards/claim", {
+        period,
+        periodKey: completedPeriodKey,
+        walletAddress: walletAddress.trim(),
+      })
+      setClaimMessage(`Claim submitted: rank #${data.rank}, ${data.amountPi} Pi. Status: pending admin review.`)
+    } catch (error: any) {
+      setClaimMessage(error?.data?.error || "Unable to submit claim. Please check your wallet address.")
+    } finally {
+      setClaiming(false)
+    }
+  }
+
   const periodDescription = {
     daily: "Scores recorded today",
     weekly: "Scores recorded this week",
@@ -125,47 +162,42 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
                 <IconTrophy className="h-5 w-5 text-primary" />
                 <h2 className="gm-display text-xl">Previous Winners</h2>
               </div>
-              <p className="mt-1 text-xs text-foreground/60">Official prize results · UTC+7</p>
+              <p className="mt-1 text-xs text-foreground/60">Final Top 3 · Prize results</p>
             </div>
-            <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Top 3</span>
+            <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Winners</span>
           </div>
-          <div className="space-y-4 px-4 pb-4 pt-4">
+          <div className="px-4 pb-3 pt-3">
             {PERIODS.map((item) => {
               const periodWinners = winners?.[item.id]
               return (
-                <section key={item.id}>
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">
+                <section key={item.id} className="py-2 first:pt-0">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
                       {item.id === "daily" ? "Yesterday" : item.id === "weekly" ? "Last week" : "Last month"}
                     </h3>
                     <span className="text-[10px] text-foreground/50">
                       {periodWinners ? dateLabel(periodWinners.periodKey, item.id) : loadingWinners ? "Loading…" : "No completed period"}
                     </span>
                   </div>
-                  <div className="space-y-2">
-                    {[1, 2, 3].map((rank) => {
-                      const winner = periodWinners?.winners?.find((entry) => entry.rank === rank)
-                      return (
-                        <div key={rank} className="flex items-center gap-3 rounded-xl border border-[color:var(--gm-line)] bg-secondary/65 px-3 py-2.5">
-                          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-black ${rank === 1 ? "bg-primary text-primary-foreground" : "bg-card text-foreground/75"}`}>{rank}</div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold">{winner?.username || (loadingWinners ? "Loading…" : "—")}</p>
-                            <p className="text-[10px] uppercase tracking-wider text-foreground/50">{rank === 1 ? "1st place" : rank === 2 ? "2nd place" : "3rd place"}</p>
-                          </div>
-                          <div className="shrink-0 text-right">
-                            <p className="gm-nums text-sm font-black text-primary">{winner ? `${winner.amountPi} π` : `${PRIZES[item.id][rank - 1]} π`}</p>
-                            <p className="text-[10px] text-foreground/50">Prize</p>
-                          </div>
+                  {[1, 2, 3].map((rank) => {
+                    const winner = periodWinners?.winners?.find((entry) => entry.rank === rank)
+                    return (
+                      <div key={rank} className="flex items-center gap-3 border-b border-[color:var(--gm-line)] py-2 last:border-0">
+                        <span className={`gm-nums w-7 text-center text-sm font-bold ${rank === 1 ? "text-primary" : "text-foreground/60"}`}>#{rank}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold">{winner?.username || (loadingWinners ? "Loading…" : "—")}</p>
+                          <p className="text-[10px] text-foreground/50">{rank === 1 ? "1st place" : rank === 2 ? "2nd place" : "3rd place"}</p>
                         </div>
-                      )
-                    })}
-                  </div>
+                        <span className="gm-nums text-sm font-bold text-primary">{winner ? `${winner.amountPi} π` : `${PRIZES[item.id][rank - 1]} π`}</span>
+                      </div>
+                    )
+                  })}
                 </section>
               )
             })}
           </div>
-          <div className="border-t-2 border-[color:var(--gm-line)] bg-secondary/70 px-4 py-3 text-center text-[11px] text-foreground/55">
-            Winners are final results from completed periods. The live leaderboard below can still change.
+          <div className="border-t-2 border-[color:var(--gm-line)] bg-secondary/70 px-4 py-2.5 text-center text-[10px] text-foreground/55">
+            Final results from completed periods · Current rankings below may change
           </div>
         </Card>
 
@@ -203,6 +235,24 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
               </div>
             }
           </div>
+        </Card>
+
+        <Card className="gm-anim-fade-up gm-delay-2">
+          <h2 className="gm-display text-lg">Claim a completed-period prize</h2>
+          <p className="mt-1 text-xs leading-relaxed text-foreground/60">
+            Only the final Top 3 for the previous {period} period can claim. Rewards are submitted for admin review.
+          </p>
+          <input
+            value={walletAddress}
+            onChange={(event) => setWalletAddress(event.target.value.toUpperCase())}
+            placeholder="Pi wallet address (G...)"
+            autoComplete="off"
+            className="mt-3 w-full rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-sm outline-none focus:border-primary"
+          />
+          <Button className="mt-2 w-full" disabled={claiming || walletAddress.trim().length !== 56} onClick={submitClaim}>
+            {claiming ? "Submitting…" : "Submit reward claim"}
+          </Button>
+          {claimMessage ? <p className="mt-2 break-words text-xs text-foreground/70">{claimMessage}</p> : null}
         </Card>
 
         <div className="gm-anim-fade-up gm-delay-2 flex gap-2">
