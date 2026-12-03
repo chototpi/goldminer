@@ -307,13 +307,15 @@ export function step(s: GameState, dtRaw: number) {
 
   s.items = s.items.filter((it) => !it.gone || it === s.grabbed)
 
-  if (s.score >= s.plan.target && s.phase === "swing") {
-    s.status = "cleared"
-    s.banner = "Level Complete!"
-    s.bannerLife = 2
-  } else if (s.timeLeft <= 0) {
+  // Reaching the target does not end the level early. Players keep mining
+  // until the full timer expires, then the level result is decided.
+  if (s.timeLeft <= 0) {
     s.timeLeft = 0
     s.status = s.score >= s.plan.target ? "cleared" : "over"
+    if (s.status === "cleared") {
+      s.banner = "Level Complete!"
+      s.bannerLife = 2
+    }
   }
 }
 
