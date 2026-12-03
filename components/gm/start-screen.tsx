@@ -401,8 +401,7 @@ export function StartScreen({ record, onPlay, playError, forcePlayLimit = false 
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl bg-secondary p-3 text-sm">
-              <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>6/6</strong></div>
-              <div className="mt-2 flex items-center justify-between"><span className="text-muted-foreground">Extra play</span><strong>0.1 Pi</strong></div>
+              <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>6/6</strong></div>            
             </div>
             <div className="flex flex-col gap-2">
               <Button variant="outline" disabled={playAdBusy || playPurchaseBusy || !playAdStatus || playAdStatus.remaining <= 0 || !accessToken} onClick={watchAdForExtraPlay}>
