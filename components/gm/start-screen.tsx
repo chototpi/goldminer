@@ -24,6 +24,18 @@ type Winner = { rank: number; username: string; amountPi: number; score: number 
 type WinnersResponse = { success: boolean; periods: Record<RankingPeriod, { periodKey: string; winners: Winner[] }> }
 type BoardResponse = { success: boolean; period: RankingPeriod; leaderboard: BoardRow[] }
 type RankResponse = { success: boolean; period: RankingPeriod; periodKey: string; rank: number | null; totalPlayers: number }
+type ClaimReceipt = {
+  claimId?: number
+  withdrawId?: string
+  period: RankingPeriod
+  periodKey: string
+  rank: number
+  amountPi: number
+  walletAddress: string
+  txid?: string | null
+  status: "paid" | "pending"
+  payoutStatus: "success" | "unknown"
+}
 type EligibilityResponse = {
   success: boolean; eligible: boolean; alreadyClaimed?: boolean; status?: string | null;
   period: RankingPeriod; periodKey: string; rank?: number; amountPi?: number
@@ -149,12 +161,26 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
     try {
       const { data } = await api.post("/api/goldminer/rewards/claim", {
         period: previousPeriod,
-        periodKey: completedPeriodKey,
         walletAddress: walletAddress.trim(),
       })
-      setClaimMessage(`Claim submitted: rank #${data.rank}, ${data.amountPi} Pi. Status: pending admin review.`)
+      if (data.payoutStatus === "success" && data.status === "paid") {
+        setClaimReceipt({
+          claimId: data.claimId,
+          withdrawId: data.withdrawId,
+          period: data.period || previousPeriod,
+          periodKey: data.periodKey || completedPeriodKey,
+          rank: data.rank,
+          amountPi: data.amountPi,
+          walletAddress: data.walletAddress || walletAddress.trim(),
+          txid: data.txid || null,
+          status: "paid",
+          payoutStatus: "success",
+        })
+      } else {
+        setClaimMessage("Your claim was recorded, but the transfer result is not yet confirmed. Please contact support before trying again.")
+      }
       setClaimOpen(false)
-      setEligibility((current) => current ? { ...current, eligible: false, alreadyClaimed: true, status: "pending" } : current)
+      setEligibility((current) => current ? { ...current, eligible: false, alreadyClaimed: true, status: data.status || "pending" } : current)
     } catch (error: any) {
       setClaimMessage(error?.data?.error || "Unable to submit claim. Please check your wallet address.")
     } finally {
@@ -290,7 +316,7 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
             <DialogHeader>
               <DialogTitle className="gm-display text-xl">Claim your prize</DialogTitle>
               <DialogDescription>
-                You ranked #{eligibility?.rank} in {PERIOD_LABELS[previousPeriod]}. Enter your Pi wallet address to submit your {eligibility?.amountPi} Pi reward claim for admin review.
+                You ranked #{eligibility?.rank} in {PERIOD_LABELS[previousPeriod]}. Enter the Pi wallet address where you want to receive {eligibility?.amountPi} Pi.
               </DialogDescription>
             </DialogHeader>
             <input
@@ -307,6 +333,29 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
               <Button disabled={claiming || !/^G[A-Z2-7]{55}$/.test(walletAddress.trim())} onClick={submitClaim}>
                 {claiming ? "Submitting…" : "Confirm claim"}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!claimReceipt} onOpenChange={(open) => { if (!open) setClaimReceipt(null) }}>
+          <DialogContent className="max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card">
+            <DialogHeader>
+              <DialogTitle className="gm-display text-xl text-primary">Reward paid successfully</DialogTitle>
+              <DialogDescription>Your Gold Miner prize has been transferred to your Pi wallet.</DialogDescription>
+            </DialogHeader>
+            {claimReceipt ? (
+              <div className="space-y-3 rounded-xl bg-secondary p-3 text-sm">
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Amount</span><strong>{claimReceipt.amountPi} Pi</strong></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Ranking</span><strong>#{claimReceipt.rank}</strong></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Reward period</span><strong>{PERIOD_LABELS[claimReceipt.period]} · {dateLabel(claimReceipt.periodKey, claimReceipt.period)}</strong></div>
+                <div className="space-y-1"><span className="text-muted-foreground">Recipient wallet</span><p className="break-all text-xs">{claimReceipt.walletAddress}</p></div>
+                {claimReceipt.txid ? <div className="space-y-1"><span className="text-muted-foreground">Transaction ID</span><p className="break-all text-xs">{claimReceipt.txid}</p></div> : <p className="text-xs text-muted-foreground">The transfer was confirmed by the payment service. A transaction ID was not included in its response.</p>}
+                {claimReceipt.withdrawId ? <div className="flex justify-between gap-3"><span className="text-muted-foreground">Payment reference</span><strong>{claimReceipt.withdrawId}</strong></div> : null}
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Status</span><strong className="text-primary">PAID</strong></div>
+              </div>
+            ) : null}
+            <DialogFooter>
+              <Button className="w-full" onClick={() => setClaimReceipt(null)}>Done</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
