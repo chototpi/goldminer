@@ -81,6 +81,16 @@ export async function getPlayAllowance(accessToken: string): Promise<PlayAllowan
   return data;
 }
 
+export async function rewardExtraPlayForAd(accessToken: string): Promise<PlayAllowance> {
+  const adResult = await showRewardedBoosterAd();
+  const { data } = await api.post<{ success: boolean; granted: boolean; error?: string } & PlayAllowance>(
+    "/api/goldminer/plays/reward-ad",
+    { accessToken, adId: adResult.adId || null, requestId: crypto.randomUUID() },
+  );
+  if (!data?.success || !data.granted) throw new Error(data?.error || "The rewarded ad could not be recorded.");
+  return data;
+}
+
 export function purchaseExtraPlay(sdk: PiGameSdk): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;

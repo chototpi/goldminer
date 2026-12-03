@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { formatScore } from "@/lib/gm/data"
 import { api } from "@/lib/api"
 import { usePiAuth } from "@/contexts/pi-auth-context"
-import { getPlayAllowance, purchaseExtraPlay, type PlayAllowance } from "@/lib/pi-payment"
+import { getPlayAllowance, purchaseExtraPlay, rewardExtraPlayForAd, getRewardedAdStatus, type PlayAllowance, type RewardedAdStatus } from "@/lib/pi-payment"
 import {
   Button,
   Card,
@@ -70,7 +70,7 @@ function dateLabel(periodKey: string, period: RankingPeriod) {
     : `${date.toLocaleDateString("en-US", { day: "numeric", month: "short" })} – ${new Date(date.getTime() + 6 * 86400000).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
 }
 
-export function StartScreen({ record, onPlay, playError }: { record: GameRecord; onPlay: () => void; playError?: string }) {
+export function StartScreen({ record, onPlay, playError, forcePlayLimit = false }: { record: GameRecord; onPlay: () => void; playError?: string; forcePlayLimit?: boolean }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
   const [previousPeriod, setPreviousPeriod] = useState<RankingPeriod>("daily")
   const [winners, setWinners] = useState<WinnersResponse["periods"] | null>(null)
@@ -90,9 +90,15 @@ export function StartScreen({ record, onPlay, playError }: { record: GameRecord;
   const [loadingPlays, setLoadingPlays] = useState(false)
   const [playLimitOpen, setPlayLimitOpen] = useState(false)
   const [playPurchaseBusy, setPlayPurchaseBusy] = useState(false)
+  const [playAdStatus, setPlayAdStatus] = useState<RewardedAdStatus | null>(null)
+  const [playAdBusy, setPlayAdBusy] = useState(false)
   const [playPurchaseMessage, setPlayPurchaseMessage] = useState("")
   const { isAuthenticated, accessToken, sdk } = usePiAuth()
   const fresh = record.games === 0
+
+  useEffect(() => {
+    if (forcePlayLimit) setPlayLimitOpen(true)
+  }, [forcePlayLimit])
 
   useEffect(() => {
     let active = true
@@ -101,16 +107,36 @@ export function StartScreen({ record, onPlay, playError }: { record: GameRecord;
       return () => { active = false }
     }
     setLoadingPlays(true)
-    getPlayAllowance(accessToken)
-      .then((status) => {
+    Promise.all([getPlayAllowance(accessToken), getRewardedAdStatus(accessToken)])
+      .then(([status, ads]) => {
         if (!active) return
         setPlayAllowance(status)
+        setPlayAdStatus(ads)
         if (!status.canPlay) setPlayLimitOpen(true)
       })
       .catch((error) => console.error("[Gold Miner] Could not load play allowance:", error))
       .finally(() => { if (active) setLoadingPlays(false) })
     return () => { active = false }
   }, [isAuthenticated, accessToken])
+
+  const watchAdForExtraPlay = async () => {
+    if (!accessToken || playAdBusy || !playAdStatus || playAdStatus.remaining <= 0) return
+    setPlayAdBusy(true)
+    setPlayPurchaseMessage("Waiting for rewarded ad…")
+    try {
+      const refreshed = await rewardExtraPlayForAd(accessToken)
+      setPlayAllowance(refreshed)
+      const ads = await getRewardedAdStatus(accessToken)
+      setPlayAdStatus(ads)
+      setPlayPurchaseMessage("Ad completed. One extra play has been added.")
+      setPlayLimitOpen(false)
+    } catch (error) {
+      setPlayPurchaseMessage(error instanceof Error ? error.message : "Rewarded ad was not completed.")
+      try { setPlayAdStatus(await getRewardedAdStatus(accessToken)) } catch {}
+    } finally {
+      setPlayAdBusy(false)
+    }
+  }
 
   const buyExtraPlay = async () => {
     if (!sdk || playPurchaseBusy) return
@@ -378,13 +404,19 @@ export function StartScreen({ record, onPlay, playError }: { record: GameRecord;
               <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>6/6</strong></div>
               <div className="mt-2 flex items-center justify-between"><span className="text-muted-foreground">Extra play</span><strong>0.1 Pi</strong></div>
             </div>
-            <p className="text-xs text-muted-foreground">Rewarded-ad plays will be enabled when the ad provider supports server-side reward verification. This protects the leaderboard from forged ad claims.</p>
+            <div className="flex flex-col gap-2">
+              <Button variant="outline" disabled={playAdBusy || playPurchaseBusy || !playAdStatus || playAdStatus.remaining <= 0 || !accessToken} onClick={watchAdForExtraPlay}>
+                <IconPlay className="mr-2 h-4 w-4" />
+                {playAdBusy ? "Waiting for rewarded ad…" : `Watch Ad · +1 Play (${playAdStatus?.watched ?? "…"}/${playAdStatus?.dailyLimit ?? 6})`}
+              </Button>
+              <Button disabled={playPurchaseBusy || playAdBusy || !sdk} onClick={buyExtraPlay}>
+                {playPurchaseBusy ? "Processing Pi payment…" : "Pay 0.1 Pi · +1 Play"}
+              </Button>
+            </div>
+            {playAdStatus?.remaining === 0 ? <p className="text-xs text-muted-foreground">You have reached the shared limit of 6 rewarded ads today.</p> : null}
             {playPurchaseMessage ? <p className="break-words text-xs text-muted-foreground">{playPurchaseMessage}</p> : null}
             <DialogFooter className="flex-col-reverse sm:flex-row">
-              <Button variant="outline" disabled={playPurchaseBusy} onClick={() => setPlayLimitOpen(false)}>Close</Button>
-              <Button disabled={playPurchaseBusy || !sdk} onClick={buyExtraPlay}>
-                {playPurchaseBusy ? "Processing…" : "Pay 0.1 Pi · +1 Play"}
-              </Button>
+              <Button variant="outline" disabled={playPurchaseBusy || playAdBusy} onClick={() => setPlayLimitOpen(false)}>Close</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
