@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { formatScore } from "@/lib/gm/data"
 import { api } from "@/lib/api"
 import { usePiAuth } from "@/contexts/pi-auth-context"
+import { getPlayAllowance, purchaseExtraPlay, type PlayAllowance } from "@/lib/pi-payment"
 import {
   Button,
   Card,
@@ -69,7 +70,7 @@ function dateLabel(periodKey: string, period: RankingPeriod) {
     : `${date.toLocaleDateString("en-US", { day: "numeric", month: "short" })} – ${new Date(date.getTime() + 6 * 86400000).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
 }
 
-export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: () => void }) {
+export function StartScreen({ record, onPlay, playError }: { record: GameRecord; onPlay: () => void; playError?: string }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
   const [previousPeriod, setPreviousPeriod] = useState<RankingPeriod>("daily")
   const [winners, setWinners] = useState<WinnersResponse["periods"] | null>(null)
@@ -85,8 +86,48 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
   const [claimOpen, setClaimOpen] = useState(false)
   const [eligibility, setEligibility] = useState<EligibilityResponse | null>(null)
   const [loadingEligibility, setLoadingEligibility] = useState(false)
-  const { isAuthenticated } = usePiAuth()
+  const [playAllowance, setPlayAllowance] = useState<PlayAllowance | null>(null)
+  const [loadingPlays, setLoadingPlays] = useState(false)
+  const [playLimitOpen, setPlayLimitOpen] = useState(false)
+  const [playPurchaseBusy, setPlayPurchaseBusy] = useState(false)
+  const [playPurchaseMessage, setPlayPurchaseMessage] = useState("")
+  const { isAuthenticated, accessToken, sdk } = usePiAuth()
   const fresh = record.games === 0
+
+  useEffect(() => {
+    let active = true
+    if (!isAuthenticated || !accessToken) {
+      setPlayAllowance(null)
+      return () => { active = false }
+    }
+    setLoadingPlays(true)
+    getPlayAllowance(accessToken)
+      .then((status) => {
+        if (!active) return
+        setPlayAllowance(status)
+        if (!status.canPlay) setPlayLimitOpen(true)
+      })
+      .catch((error) => console.error("[Gold Miner] Could not load play allowance:", error))
+      .finally(() => { if (active) setLoadingPlays(false) })
+    return () => { active = false }
+  }, [isAuthenticated, accessToken])
+
+  const buyExtraPlay = async () => {
+    if (!sdk || playPurchaseBusy) return
+    setPlayPurchaseBusy(true)
+    setPlayPurchaseMessage("Opening Pi payment…")
+    try {
+      await purchaseExtraPlay(sdk)
+      const refreshed = await getPlayAllowance(sdk.accessToken)
+      setPlayAllowance(refreshed)
+      setPlayPurchaseMessage("Payment confirmed. One extra play has been added.")
+      setPlayLimitOpen(false)
+    } catch (error) {
+      setPlayPurchaseMessage(error instanceof Error ? error.message : "Unable to purchase an extra play.")
+    } finally {
+      setPlayPurchaseBusy(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -212,6 +253,19 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
           <IconPlay className="h-5 w-5" />
           {fresh ? "Play" : "Play again"}
         </Button>
+        {playError ? <p className="-mt-2 text-center text-xs text-destructive">{playError}</p> : null}
+        {playAllowance ? (
+          <div className="gm-anim-fade-up gm-delay-1 -mt-2 space-y-1 px-1">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="text-foreground/65">Daily free plays</span>
+              <span className="gm-nums">{playAllowance.freeUsed}/{playAllowance.freeLimit}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-secondary">
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (playAllowance.freeUsed / playAllowance.freeLimit) * 100)}%` }} />
+            </div>
+            {playAllowance.bonusAvailable > 0 ? <p className="text-[11px] text-foreground/60">Extra plays available: {playAllowance.bonusAvailable}</p> : null}
+          </div>
+        ) : loadingPlays ? <p className="-mt-2 text-center text-[11px] text-foreground/50">Loading daily plays…</p> : null}
 
         <Card className="gm-anim-fade-up gm-delay-1 !p-0 overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-4 pt-4">
@@ -311,6 +365,29 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
             }
           </div>
         </Card>
+
+        <Dialog open={playLimitOpen} onOpenChange={setPlayLimitOpen}>
+          <DialogContent className="max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card">
+            <DialogHeader>
+              <DialogTitle className="gm-display text-xl">Daily free plays used</DialogTitle>
+              <DialogDescription>
+                You have used all 6 free plays for today. Free plays reset at midnight Vietnam time and do not roll over.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="rounded-xl bg-secondary p-3 text-sm">
+              <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>6/6</strong></div>
+              <div className="mt-2 flex items-center justify-between"><span className="text-muted-foreground">Extra play</span><strong>0.1 Pi</strong></div>
+            </div>
+            <p className="text-xs text-muted-foreground">Rewarded-ad plays will be enabled when the ad provider supports server-side reward verification. This protects the leaderboard from forged ad claims.</p>
+            {playPurchaseMessage ? <p className="break-words text-xs text-muted-foreground">{playPurchaseMessage}</p> : null}
+            <DialogFooter className="flex-col-reverse sm:flex-row">
+              <Button variant="outline" disabled={playPurchaseBusy} onClick={() => setPlayLimitOpen(false)}>Close</Button>
+              <Button disabled={playPurchaseBusy || !sdk} onClick={buyExtraPlay}>
+                {playPurchaseBusy ? "Processing…" : "Pay 0.1 Pi · +1 Play"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={claimOpen} onOpenChange={(open) => { if (!claiming) setClaimOpen(open) }}>
           <DialogContent className="max-w-sm rounded-2xl border-2 border-[color:var(--gm-line)] bg-card">

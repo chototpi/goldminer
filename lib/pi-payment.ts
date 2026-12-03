@@ -63,6 +63,70 @@ export async function logRewardedAd(
   };
 }
 
+
+export interface PlayAllowance {
+  freeLimit: number;
+  freeUsed: number;
+  freeRemaining: number;
+  bonusAvailable: number;
+  resetTimezone: string;
+  canPlay: boolean;
+}
+
+export async function getPlayAllowance(accessToken: string): Promise<PlayAllowance> {
+  const { data } = await api.post<{ success: boolean; canPlay: boolean } & PlayAllowance>(
+    "/api/goldminer/plays/status", { accessToken },
+  );
+  if (!data?.success) throw new Error("Unable to load daily plays.");
+  return data;
+}
+
+export function purchaseExtraPlay(sdk: PiGameSdk): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error) => { if (!settled) { settled = true; reject(error); } };
+    const callbacks: PiPaymentCallbacks = {
+      onReadyForServerApproval: async (paymentId) => {
+        const { data } = await api.post<{ success: boolean; approved: boolean; error?: string }>(
+          "/api/goldminer/plays/approve", { accessToken: sdk.accessToken, paymentId },
+        );
+        if (!data?.success || !data.approved) throw new Error(data?.error || "Pi payment approval failed.");
+      },
+      onReadyForServerCompletion: async (paymentId, txid) => {
+        const { data } = await api.post<{ success: boolean; granted: boolean; error?: string }>(
+          "/api/goldminer/plays/complete", { accessToken: sdk.accessToken, paymentId, txid },
+        );
+        if (!data?.success || !data.granted) throw new Error(data?.error || "Extra play could not be delivered.");
+        if (!settled) { settled = true; resolve(); }
+      },
+      onCancel: () => fail(new Error("Pi payment cancelled.")),
+      onError: (error) => fail(error instanceof Error ? error : new Error(String(error || "Pi payment failed."))),
+    };
+    try {
+      sdk.createPayment({
+        amount: 0.1,
+        memo: "Gold Miner: 1 Extra Play",
+        metadata: { app: "goldminer", purpose: "extra_play_purchase", buyerUid: sdk.user.uid },
+      }, callbacks);
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error("Unable to start Pi payment."));
+    }
+  });
+}
+
+export async function recoverIncompletePlayPayment(accessToken: string, payment: unknown): Promise<boolean> {
+  if (!payment || typeof payment !== "object") return false;
+  const dto = payment as { identifier?: unknown; metadata?: { app?: unknown; purpose?: unknown }; transaction?: { txid?: unknown } };
+  const paymentId = typeof dto.identifier === "string" ? dto.identifier : "";
+  const txid = typeof dto.transaction?.txid === "string" ? dto.transaction.txid : "";
+  if (!paymentId || !txid || dto.metadata?.app !== "goldminer" || dto.metadata?.purpose !== "extra_play_purchase") return false;
+  await api.post("/api/goldminer/plays/approve", { accessToken, paymentId });
+  const { data } = await api.post<{ success: boolean; granted: boolean }>(
+    "/api/goldminer/plays/complete", { accessToken, paymentId, txid },
+  );
+  return Boolean(data?.success && data.granted);
+}
+
 export const GOLD_MINER_BOOSTERS: Record<GoldMinerBoosterType, {
   label: string;
   description: string;

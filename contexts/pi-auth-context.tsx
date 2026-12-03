@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { PI_NETWORK_CONFIG } from "@/lib/system-config";
 import { setApiAuthToken } from "@/lib/api";
-import { recoverIncompleteBoosterPayment } from "@/lib/pi-payment";
+import { recoverIncompleteBoosterPayment, recoverIncompletePlayPayment } from "@/lib/pi-payment";
 
 export interface PiUser {
   uid: string;
@@ -163,6 +163,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         void recoverIncompleteBoosterPayment(authenticatedAccessToken, payment)
+          .then(async (recovered) => recovered || recoverIncompletePlayPayment(authenticatedAccessToken!, payment))
           .then((recovered) => {
             if (!recovered) console.warn("[Gold Miner] An incomplete Pi payment needs manual review.");
           })

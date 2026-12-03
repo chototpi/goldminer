@@ -7,6 +7,7 @@ import { OverScreen } from "@/components/gm/over-screen"
 import { StartScreen } from "@/components/gm/start-screen"
 import { LoadingScreen, StorageNotice } from "@/components/gm/ui"
 import { api } from "@/lib/api"
+import { usePiAuth } from "@/contexts/pi-auth-context"
 
 type Screen = "start" | "play" | "over"
 
@@ -21,6 +22,7 @@ function newRunId() {
 
 function GoldMiner() {
   const { ready, storageTrouble, record, submitRun } = useGm()
+  const { accessToken } = usePiAuth()
   const [screen, setScreen] = useState<Screen>("start")
   const [level, setLevel] = useState(1)
   const [seed, setSeed] = useState(() => newSeed())
@@ -33,23 +35,44 @@ function GoldMiner() {
   const [bombsRemaining, setBombsRemaining] = useState(3)
   const [runId, setRunId] = useState(() => newRunId())
   const [scoreSubmitStatus, setScoreSubmitStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle")
+  const [playStartError, setPlayStartError] = useState("")
+  const pendingRunIdRef = useRef<string | null>(null)
   const runStartedAt = useRef(Date.now())
   const scoreSubmittedRef = useRef(false)
   const bestsRef = useRef(record)
   bestsRef.current = record
 
-  const startRun = useCallback(() => {
+  const startRun = useCallback(async () => {
+    if (!accessToken) return
+    const nextRunId = pendingRunIdRef.current || newRunId()
+    pendingRunIdRef.current = nextRunId
+    setPlayStartError("")
+    try {
+      await api.post("/api/goldminer/plays/start", { accessToken, runId: nextRunId })
+      pendingRunIdRef.current = null
+    } catch (error) {
+      const apiError = error as { status?: number; data?: { code?: string; error?: string } }
+      if (apiError.status === 409 || apiError.data?.code === "NO_PLAYS_REMAINING") {
+        pendingRunIdRef.current = null
+        setScreen("start")
+        return
+      }
+      console.error("[Gold Miner] Could not reserve a play:", error)
+      setPlayStartError(apiError.data?.error || "Could not reserve a play. Please try again.")
+      setScreen("start")
+      return
+    }
     setLevel(1)
     setCarry(0)
     setGoldMultiplier(1)
     setBombsRemaining(3)
     setSeed(newSeed())
-    setRunId(newRunId())
+    setRunId(nextRunId)
     runStartedAt.current = Date.now()
     scoreSubmittedRef.current = false
     setScoreSubmitStatus("idle")
     setScreen("play")
-  }, [])
+  }, [accessToken])
 
   const handleCleared = useCallback((levelScore: number) => {
     setCarry((prev) => prev + levelScore)
@@ -98,7 +121,7 @@ function GoldMiner() {
 
   return (
     <>
-      {screen === "start" ? <StartScreen record={record} onPlay={startRun} /> : null}
+      {screen === "start" ? <StartScreen record={record} onPlay={startRun} playError={playStartError} /> : null}
       {screen === "play" ? (
         <GameScreen
           key={`${level}-${seed}`}
