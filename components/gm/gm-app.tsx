@@ -20,14 +20,10 @@ function GoldMiner() {
   const [seed, setSeed] = useState(() => newSeed())
   const [carry, setCarry] = useState(0)
   const [finalScore, setFinalScore] = useState(0)
-  const [scoreSaveStatus, setScoreSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle")
-  const [scoreSaveError, setScoreSaveError] = useState("")
   const [beatScore, setBeatScore] = useState(false)
   const [beatLevel, setBeatLevel] = useState(false)
   const [goldMultiplier, setGoldMultiplier] = useState(1)
   const [bombsRemaining, setBombsRemaining] = useState(3)
-  const runStartedAt = useRef(0)
-  const runIdRef = useRef("")
   const bestsRef = useRef(record)
   bestsRef.current = record
 
@@ -37,12 +33,6 @@ function GoldMiner() {
     setGoldMultiplier(1)
     setBombsRemaining(3)
     setSeed(newSeed())
-    runStartedAt.current = Date.now()
-    setScoreSaveStatus("idle")
-    setScoreSaveError("")
-    runIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `gm_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`
     setScreen("play")
   }, [])
 
@@ -61,15 +51,7 @@ function GoldMiner() {
       setBeatScore(total > before.bestScore)
       setBeatLevel(level > before.bestLevel)
       setFinalScore(total)
-      setScoreSaveStatus("saving")
-      void submitRun(level, total, runIdRef.current || `gm_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`,
-        Math.max(1, Math.floor((Date.now() - (runStartedAt.current || Date.now())) / 1000)))
-        .then(() => setScoreSaveStatus("saved"))
-        .catch((error: any) => {
-          console.error("[Gold Miner] This run was not saved to the leaderboard:", error)
-          setScoreSaveError(error?.data?.error || error?.message || "Could not save this run.")
-          setScoreSaveStatus("failed")
-        })
+      submitRun(level, total)
       setScreen("over")
     },
     [carry, level, submitRun],
@@ -107,8 +89,6 @@ function GoldMiner() {
           record={record}
           newBestScore={beatScore}
           newBestLevel={beatLevel}
-          scoreSaveStatus={scoreSaveStatus}
-          scoreSaveError={scoreSaveError}
           onPlayAgain={startRun}
           onHome={() => setScreen("start")}
         />
