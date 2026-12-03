@@ -312,16 +312,11 @@ export function StartScreen({ record, onPlay }: { record: GameRecord; onPlay: ()
         </Dialog>
 
         <div className="gm-anim-fade-up gm-delay-2 flex gap-2">
-          <StatTile label="Personal best level" value={record.bestLevel > 0 ? String(record.bestLevel) : "—"} icon={<IconLayers className="h-3.5 w-3.5" />} />
-          <StatTile label="Personal high score" value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"} icon={<IconTrophy className="h-3.5 w-3.5" />} />
+          <StatTile label="Best level" value={record.bestLevel > 0 ? String(record.bestLevel) : "—"} icon={<IconLayers className="h-3.5 w-3.5" />} />
+          <StatTile label="High score" value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"} icon={<IconTrophy className="h-3.5 w-3.5" />} />
           <StatTile label="Your rank" value={rankValue} icon={<IconTrophy className="h-3.5 w-3.5" />} />
         </div>
 
-        {record.games > 0 ? (
-          <p className="gm-nums text-center text-xs text-foreground/55">
-            {record.games} {record.games === 1 ? "run" : "runs"} played · {formatScore(record.lifetime)} total treasure collected
-          </p>
-        ) : null}
       </div>
     </main>
   )
