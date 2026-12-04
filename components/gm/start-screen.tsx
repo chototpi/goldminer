@@ -410,11 +410,11 @@ export function StartScreen({ record, statsError, onPlay, playError, forcePlayLi
             <DialogHeader>
               <DialogTitle className="gm-display text-xl">Daily free plays used</DialogTitle>
               <DialogDescription>
-                You have used all 6 free plays for today. Your 6 free plays reset daily at 00:00 (UTC+7). Unused free plays do not carry over.
+                You have used all {playAllowance?.freeLimit ?? 10} free plays for today. Your {playAllowance?.freeLimit ?? 10} free plays reset daily at 00:00 (UTC+7). Unused free plays do not carry over.
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl bg-secondary p-3 text-sm">
-              <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>6/6</strong></div>            
+              <div className="flex items-center justify-between"><span className="text-muted-foreground">Free plays</span><strong>{playAllowance ? `${playAllowance.freeUsed}/${playAllowance.freeLimit}` : "10/10"}</strong></div>            
             </div>
             <div className="flex flex-col gap-2">
               <Button variant="outline" disabled={playAdBusy || playPurchaseBusy || !playAdStatus || playAdStatus.remaining <= 0 || !accessToken} onClick={watchAdForExtraPlay}>
