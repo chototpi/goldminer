@@ -70,7 +70,7 @@ function dateLabel(periodKey: string, period: RankingPeriod) {
     : `${date.toLocaleDateString("en-US", { day: "numeric", month: "short" })} – ${new Date(date.getTime() + 6 * 86400000).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
 }
 
-export function StartScreen({ record, onPlay, playError, forcePlayLimit = false }: { record: GameRecord; onPlay: () => void; playError?: string; forcePlayLimit?: boolean }) {
+export function StartScreen({ record, statsError, onPlay, playError, forcePlayLimit = false }: { record: GameRecord; statsError?: string; onPlay: () => void; playError?: string; forcePlayLimit?: boolean }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
   const [previousPeriod, setPreviousPeriod] = useState<RankingPeriod>("daily")
   const [winners, setWinners] = useState<WinnersResponse["periods"] | null>(null)
@@ -485,6 +485,7 @@ export function StartScreen({ record, onPlay, playError, forcePlayLimit = false 
           <StatTile label="High score" value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"} icon={<IconTrophy className="h-3.5 w-3.5" />} />
           <StatTile label="Your rank" value={rankValue} icon={<IconTrophy className="h-3.5 w-3.5" />} />
         </div>
+        {statsError ? <p className="text-center text-xs text-destructive" role="status">Personal stats could not be loaded from the server. Please refresh to try again.</p> : null}
 
       </div>
     </main>

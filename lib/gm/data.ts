@@ -218,18 +218,9 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
-export function extractObject(blob: unknown): Record<string, unknown> | null {
-  if (!blob || typeof blob !== "object" || Array.isArray(blob)) return null
-  const outer = blob as { blob?: unknown }
-  if (outer.blob && typeof outer.blob === "object" && !Array.isArray(outer.blob)) {
-    return outer.blob as Record<string, unknown>
-  }
-  return blob as Record<string, unknown>
-}
-
 export function sanitizeRecord(blob: unknown): GameRecord {
-  const raw = extractObject(blob)
-  if (!raw) return { ...EMPTY_RECORD }
+  if (!blob || typeof blob !== "object" || Array.isArray(blob)) return { ...EMPTY_RECORD }
+  const raw = blob as Record<string, unknown>
   return {
     bestLevel: clampNumber(raw.bestLevel, 0, 9999, 0),
     bestScore: clampNumber(raw.bestScore, 0, 99999999, 0),
@@ -238,11 +229,3 @@ export function sanitizeRecord(blob: unknown): GameRecord {
   }
 }
 
-export function recordToBlob(record: GameRecord): Record<string, unknown> {
-  return {
-    bestLevel: record.bestLevel,
-    bestScore: record.bestScore,
-    games: record.games,
-    lifetime: record.lifetime,
-  }
-}

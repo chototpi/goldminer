@@ -1,85 +1,81 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
 import { usePiAuth } from "@/contexts/pi-auth-context"
-import { EMPTY_RECORD, recordToBlob, sanitizeRecord, type GameRecord } from "@/lib/gm/data"
-import { KEY_RECORD, KeyWriter, makeMemStore, storeOf, type StoreApi } from "@/lib/gm/store"
+import { api } from "@/lib/api"
+import { EMPTY_RECORD, sanitizeRecord, type GameRecord } from "@/lib/gm/data"
+
+interface GoldMinerMeResponse {
+  success: boolean
+  stats?: {
+    bestLevel?: number | string
+    bestScore?: number | string
+    games?: number | string
+    lifetime?: number | string
+  }
+}
 
 interface GmValue {
   ready: boolean
-  storageTrouble: boolean
   record: GameRecord
-  submitRun: (level: number, score: number) => void
+  statsError: string
+  refreshStats: () => Promise<boolean>
 }
 
 const GmContext = createContext<GmValue | undefined>(undefined)
 
 export function GmProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated, sdk } = usePiAuth()
+  const { isAuthenticated } = usePiAuth()
   const [ready, setReady] = useState(false)
-  const [storageTrouble, setStorageTrouble] = useState(false)
   const [record, setRecord] = useState<GameRecord>(EMPTY_RECORD)
-  const recordRef = useRef<GameRecord>(EMPTY_RECORD)
+  const [statsError, setStatsError] = useState("")
 
-  const store: StoreApi = useMemo(() => (sdk ? storeOf(sdk) : makeMemStore()), [sdk])
-
-  const troubled = useCallback(() => {
-    setStorageTrouble(true)
-    window.setTimeout(() => setStorageTrouble(false), 5000)
+  const refreshStats = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data } = await api.get<GoldMinerMeResponse>("/api/goldminer/me", {
+        cache: "no-store",
+      })
+      if (!data?.success || !data.stats) {
+        throw new Error("The server did not return player statistics.")
+      }
+      // MySQL aggregate values may be returned as strings; sanitizeRecord normalizes them.
+      const serverRecord = sanitizeRecord(data.stats)
+      setRecord(serverRecord)
+      setStatsError("")
+      return true
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to load your saved statistics."
+      setStatsError(message)
+      return false
+    }
   }, [])
 
-  const writer = useMemo(() => new KeyWriter(store, KEY_RECORD, 900, troubled), [store, troubled])
-
   useEffect(() => {
-    if (!isAuthenticated) return
-    let alive = true
-    ;(async () => {
-      try {
-        const saved = await store.get(KEY_RECORD)
-        if (alive && saved) {
-          const clean = sanitizeRecord(saved.blob ?? saved)
-          recordRef.current = clean
-          setRecord(clean)
-        }
-      } catch {
-        // a fresh player simply starts with empty personal bests
-      } finally {
-        if (alive) setReady(true)
+    if (!isAuthenticated) {
+      setReady(false)
+      setRecord(EMPTY_RECORD)
+      setStatsError("")
+      return
+    }
+    let active = true
+    setReady(false)
+    void (async () => {
+      const ok = await refreshStats()
+      if (active) {
+        if (!ok) setRecord(EMPTY_RECORD)
+        setReady(true)
       }
     })()
     return () => {
-      alive = false
+      active = false
     }
-  }, [isAuthenticated, store])
+  }, [isAuthenticated, refreshStats])
 
-  useEffect(() => {
-    const flush = () => writer.flushNow()
-    window.addEventListener("pagehide", flush)
-    document.addEventListener("visibilitychange", flush)
-    return () => {
-      window.removeEventListener("pagehide", flush)
-      document.removeEventListener("visibilitychange", flush)
-    }
-  }, [writer])
-
-  const submitRun = useCallback(
-    (level: number, score: number) => {
-      const prev = recordRef.current
-      const next: GameRecord = {
-        bestLevel: Math.max(prev.bestLevel, Math.max(0, Math.floor(level))),
-        bestScore: Math.max(prev.bestScore, Math.max(0, Math.round(score))),
-        games: Math.min(99999999, prev.games + 1),
-        lifetime: Math.min(999999999, prev.lifetime + Math.max(0, Math.round(score))),
-      }
-      recordRef.current = next
-      setRecord(next)
-      writer.now(recordToBlob(next))
-    },
-    [writer],
+  return (
+    <GmContext.Provider value={{ ready, record, statsError, refreshStats }}>
+      {children}
+    </GmContext.Provider>
   )
-
-  const value: GmValue = { ready, storageTrouble, record, submitRun }
-  return <GmContext.Provider value={value}>{children}</GmContext.Provider>
 }
 
 export function useGm() {

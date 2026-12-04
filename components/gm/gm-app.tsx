@@ -5,7 +5,7 @@ import { GmProvider, useGm } from "@/contexts/gm-context"
 import { GameScreen } from "@/components/gm/game-screen"
 import { OverScreen } from "@/components/gm/over-screen"
 import { StartScreen } from "@/components/gm/start-screen"
-import { LoadingScreen, StorageNotice } from "@/components/gm/ui"
+import { LoadingScreen } from "@/components/gm/ui"
 import { api } from "@/lib/api"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 
@@ -21,7 +21,7 @@ function newRunId() {
 }
 
 function GoldMiner() {
-  const { ready, storageTrouble, record, submitRun } = useGm()
+  const { ready, record, statsError, refreshStats } = useGm()
   const { accessToken } = usePiAuth()
   const [screen, setScreen] = useState<Screen>("start")
   const [level, setLevel] = useState(1)
@@ -96,7 +96,6 @@ function GoldMiner() {
       setBeatLevel(completedLevel > before.bestLevel)
       setFinalScore(total)
       setFinalLevel(completedLevel)
-      submitRun(completedLevel, total)
       setScreen("over")
       setScoreSubmitStatus("saving")
 
@@ -105,15 +104,17 @@ function GoldMiner() {
         score: total,
         level: completedLevel,
         durationSeconds: Math.min(86400, Math.max(1, Math.round((Date.now() - runStartedAt.current) / 1000))),
-      }).then(({ data }) => {
+      }).then(async ({ data }) => {
         if (!data?.success || !data.recorded) throw new Error(data?.error || "Score was not recorded")
         setScoreSubmitStatus("saved")
+        // The database is the source of truth for personal bests and lifetime stats.
+        await refreshStats()
       }).catch((error) => {
         console.error("[Gold Miner] Score submission failed:", error)
         setScoreSubmitStatus("failed")
       })
     },
-    [carry, level, runId, submitRun],
+    [carry, level, runId, refreshStats],
   )
 
   const handleQuit = useCallback(() => {
@@ -125,7 +126,7 @@ function GoldMiner() {
 
   return (
     <>
-      {screen === "start" ? <StartScreen record={record} onPlay={startRun} playError={playStartError} forcePlayLimit={forcePlayLimit} /> : null}
+      {screen === "start" ? <StartScreen record={record} statsError={statsError} onPlay={startRun} playError={playStartError} forcePlayLimit={forcePlayLimit} /> : null}
       {screen === "starting" ? <LoadingScreen message="Preparing your mine…" /> : null}
       {screen === "play" ? (
         <GameScreen
@@ -155,7 +156,6 @@ function GoldMiner() {
           submissionStatus={scoreSubmitStatus}
         />
       ) : null}
-      <StorageNotice show={storageTrouble} />
     </>
   )
 }

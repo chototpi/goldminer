@@ -16,12 +16,6 @@ export interface PiUser {
   username: string;
 }
 
-export interface PiUserStateRecord {
-  blob: Record<string, unknown>;
-  updatedAt: string;
-  version: number;
-}
-
 export interface PiPaymentCallbacks {
   onReadyForServerApproval: (paymentId: string) => void | Promise<void>;
   onReadyForServerCompletion: (paymentId: string, txid: string) => void | Promise<void>;
@@ -36,10 +30,6 @@ export interface PiGameSdk {
     payment: { amount: number; memo: string; metadata: Record<string, unknown> },
     callbacks: PiPaymentCallbacks,
   ) => void;
-  state: {
-    get: (key: string) => Promise<PiUserStateRecord | null>;
-    set: (key: string, blob: Record<string, unknown>) => Promise<void>;
-  };
 }
 
 interface PiAuthContextType {
@@ -92,39 +82,6 @@ function loadPiSDK(): Promise<void> {
   });
 }
 
-/**
- * Game records are stored locally under the authenticated Pi UID.
- * This is suitable for personal game progress, but is not a secure server leaderboard.
- */
-function createUserState(uid: string): PiGameSdk["state"] {
-  const storageKey = `gold-miner:${uid}:`;
-  return {
-    async get(key) {
-      try {
-        const raw = window.localStorage.getItem(storageKey + key);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as Partial<PiUserStateRecord>;
-        if (!parsed || typeof parsed.blob !== "object" || parsed.blob === null) return null;
-        return {
-          blob: parsed.blob,
-          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-          version: typeof parsed.version === "number" ? parsed.version : 1,
-        };
-      } catch {
-        return null;
-      }
-    },
-    async set(key, blob) {
-      const previous = await this.get(key);
-      const record: PiUserStateRecord = {
-        blob,
-        updatedAt: new Date().toISOString(),
-        version: (previous?.version ?? 0) + 1,
-      };
-      window.localStorage.setItem(storageKey + key, JSON.stringify(record));
-    },
-  };
-}
 
 export function PiAuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -198,7 +155,6 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
         user: authenticatedUser,
         accessToken: auth.accessToken,
         createPayment: window.Pi.createPayment.bind(window.Pi),
-        state: createUserState(authenticatedUser.uid),
       });
       setIsAuthenticated(true);
       setAuthMessage(`Welcome, ${authenticatedUser.username}!`);
