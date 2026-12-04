@@ -220,7 +220,7 @@ export function StatTile({
         {icon}
         {label}
       </span>
-      <span className="gm-display gm-nums text-xl leading-none">{value}</span>
+      <span className="gm-display gm-nums flex w-full items-center justify-center text-center text-xl leading-none">{value}</span>
     </div>
   )
 }
