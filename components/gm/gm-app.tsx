@@ -38,6 +38,7 @@ function GoldMiner() {
   const [playStartError, setPlayStartError] = useState("")
   const [forcePlayLimit, setForcePlayLimit] = useState(false)
   const pendingRunIdRef = useRef<string | null>(null)
+  const pendingProgressRef = useRef<number | null>(null)
   const runStartedAt = useRef(Date.now())
   const scoreSubmittedRef = useRef(false)
   const bestsRef = useRef(record)
@@ -49,24 +50,34 @@ function GoldMiner() {
     pendingRunIdRef.current = nextRunId
     setPlayStartError("")
     setScreen("starting")
+    let resumedLevel = 1
     try {
-      await api.post("/api/goldminer/plays/start", { accessToken, runId: nextRunId })
+      // Ensure the last cleared level is committed before the server chooses the next start level.
+      if (pendingProgressRef.current !== null) {
+        const levelToSave = pendingProgressRef.current
+        await api.post("/api/goldminer/plays/progress/complete", { completedLevel: levelToSave })
+        if (pendingProgressRef.current === levelToSave) pendingProgressRef.current = null
+      }
+      const { data: playData } = await api.post<{ success: boolean; currentLevel?: number }>(
+        "/api/goldminer/plays/start", { accessToken, runId: nextRunId }
+      )
+      resumedLevel = Math.max(1, Math.min(1000, Number(playData?.currentLevel || 1)))
       pendingRunIdRef.current = null
       setForcePlayLimit(false)
     } catch (error) {
       const apiError = error as { status?: number; data?: { code?: string; error?: string } }
-      if (apiError.status === 409 || apiError.data?.code === "NO_PLAYS_REMAINING") {
+      if (apiError.data?.code === "NO_PLAYS_REMAINING") {
         pendingRunIdRef.current = null
         setForcePlayLimit(true)
         setScreen("start")
         return
       }
       console.error("[Gold Miner] Could not reserve a play:", error)
-      setPlayStartError(apiError.data?.error || "Could not reserve a play. Please try again.")
+      setPlayStartError(apiError.data?.error || (error instanceof Error ? error.message : "Could not reserve a play. Please try again."))
       setScreen("start")
       return
     }
-    setLevel(1)
+    setLevel(resumedLevel)
     setCarry(0)
     setGoldMultiplier(1)
     setBombsRemaining(3)
@@ -79,12 +90,22 @@ function GoldMiner() {
   }, [accessToken])
 
   const handleCleared = useCallback((levelScore: number) => {
+    // Persist the cleared level; a new run waits for this write to finish.
+    pendingProgressRef.current = level
+    void api.post("/api/goldminer/plays/progress/complete", { completedLevel: level })
+      .then(() => {
+        if (pendingProgressRef.current === level) pendingProgressRef.current = null
+      })
+      .catch((error) => {
+        // Keep the level pending so the next start attempt retries the save first.
+        console.error("[Gold Miner] Could not save level progress; it will be retried before the next run:", error)
+      })
     setCarry((prev) => prev + levelScore)
     // x2 is level-scoped: the next level starts at the normal multiplier.
     setGoldMultiplier(1)
     setLevel((prev) => prev + 1)
     setSeed(newSeed())
-  }, [])
+  }, [level])
 
   const handleFailed = useCallback(
     (levelScore: number, completedLevel = level) => {
