@@ -21,7 +21,7 @@ import {
 
 type RankingPeriod = "daily" | "weekly" | "monthly"
 type BoardRow = { rank: number; username: string; score: number; level: number; runs: number }
-type Winner = { rank: number; username: string; amountPi: number; score: number }
+type Winner = { rank: number; username: string; amountPi: number; score: number; txid?: string | null }
 type WinnersResponse = { success: boolean; periods: Record<RankingPeriod, { periodKey: string; winners: Winner[] }> }
 type BoardResponse = { success: boolean; period: RankingPeriod; leaderboard: BoardRow[] }
 type RankResponse = { success: boolean; period: RankingPeriod; periodKey: string; rank: number | null; totalPlayers: number }
@@ -330,7 +330,20 @@ export function StartScreen({ record, onPlay, playError, forcePlayLimit = false 
                         <span className={`gm-nums w-7 text-center text-sm font-bold ${rank === 1 ? "text-primary" : "text-foreground/60"}`}>#{rank}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold">{winner?.username || (loadingWinners ? "Loading…" : "—")}</p>
-                          <p className="text-[10px] text-foreground/50">{rank === 1 ? "1st place" : rank === 2 ? "2nd place" : "3rd place"}</p>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <p className="text-[10px] text-foreground/50">{rank === 1 ? "1st place" : rank === 2 ? "2nd place" : "3rd place"}</p>
+                            {winner?.txid ? (
+                              <a
+                                href={`https://blockexplorer.minepi.com/transactions/${encodeURIComponent(winner.txid)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`View transaction ${winner.txid} on Pi BlockExplorer`}
+                                className="text-[10px] font-semibold text-primary underline decoration-primary/50 underline-offset-2 hover:decoration-primary"
+                              >
+                                TxID: {`${winner.txid.slice(0, 8)}…${winner.txid.slice(-6)}`}
+                              </a>
+                            ) : null}
+                          </div>
                         </div>
                         <span className="gm-nums text-sm font-bold text-primary">{winner ? `${winner.amountPi} π` : `${PRIZES[previousPeriod][rank - 1]} π`}</span>
                       </div>
