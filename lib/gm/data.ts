@@ -77,7 +77,7 @@ export function planFor(level: number): LevelPlan {
   return {
     level: n,
     target: 600 + Math.round(180 * (n - 1) * (1 + (n - 1) * 0.06)),
-    seconds: 60,
+    seconds: 75,
     dynamite: 3,
     minY: Math.min(GROUND_Y + 150, GROUND_Y + 34 + (n - 1) * 8),
   }
@@ -152,7 +152,9 @@ export function buildMine(level: number, seed: number): MineItem[] {
   const smalls = 5 + Math.round(rng() * 2)
   const mediums = 3 + Math.min(3, Math.floor(level / 2))
   const larges = 2 + Math.min(3, Math.floor(level / 3))
-  const diamonds = level >= 2 ? 1 + Math.min(2, Math.floor(level / 4)) : 1
+  const diamonds = level >= 4
+    ? 1 + Math.min(9, Math.floor(level / 2))
+    : 0
   const smallRocks = 1 + Math.min(3, Math.floor(level * 0.75))
   const mediumRocks = 1 + Math.min(2, Math.floor(level / 3))
   const largeRocks = 1 + Math.min(2, Math.floor(level / 5))
@@ -192,7 +194,7 @@ export function buildMine(level: number, seed: number): MineItem[] {
       const y = plan.minY + 30 + rng() * (FIELD_H - 70 - plan.minY)
       const x = 60 + rng() * (FIELD_W - 120)
       if (fits(x, y, r)) {
-        const boar = makeItem("boar", x, y, rng() < 0.35)
+        const boar = makeItem("boar", x, y, rng() < 0.45)
         boar.vx = rng() < 0.5 ? -26 - rng() * 16 : 26 + rng() * 16
         boar.minX = 24
         boar.maxX = FIELD_W - 24
