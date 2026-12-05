@@ -278,7 +278,9 @@ function drawItem(ctx: CanvasRenderingContext2D, item: MineItem, time: number) {
     case "diamond":
       drawDiamond(ctx, item, time)
       break
-    case "rock":
+    case "rock_small":
+    case "rock_med":
+    case "rock_large":
       drawRock(ctx, item)
       break
     case "bag":

@@ -5,7 +5,9 @@ export type ItemKind =
   | "gold_med"
   | "gold_large"
   | "diamond"
-  | "rock"
+  | "rock_small"
+  | "rock_med"
+  | "rock_large"
   | "bag"
   | "boar"
   | "barrel"
@@ -23,7 +25,9 @@ export const ITEM_SPEC: Record<ItemKind, ItemSpec> = {
   gold_med: { label: "Medium gold", points: 300, pull: 108, r: 17 },
   gold_large: { label: "Large gold", points: 780, pull: 62, r: 24 },
   diamond: { label: "Diamond", points: 940, pull: 320, r: 11 },
-  rock: { label: "Rock", points: 22, pull: 46, r: 19 },
+  rock_small: { label: "Small rock", points: 10, pull: 65, r: 12 },
+  rock_med: { label: "Medium rock", points: 22, pull: 46, r: 15 },
+  rock_large: { label: "Large rock", points: 35, pull: 28, r: 19 },
   bag: { label: "Lucky bag", points: 0, pull: 160, r: 15 },
   boar: { label: "Wild boar", points: 40, pull: 132, r: 18 },
   barrel: { label: "Dynamite barrel", points: 0, pull: 90, r: 15 },
@@ -149,7 +153,9 @@ export function buildMine(level: number, seed: number): MineItem[] {
   const mediums = 3 + Math.min(3, Math.floor(level / 2))
   const larges = 1 + Math.min(3, Math.floor(level / 3))
   const diamonds = level >= 2 ? 1 + Math.min(2, Math.floor(level / 4)) : 1
-  const rocks = 2 + Math.min(6, Math.floor(level * 0.75))
+  const smallRocks = 2 + Math.min(6, Math.floor(level * 0.75))
+  const mediumRocks = 1 + Math.min(3, Math.floor(level / 3))
+  const largeRocks = 1 + Math.min(2, Math.floor(level / 5))
   const bags = 1 + Math.min(2, Math.floor(level / 3))
   const barrels = Math.min(4, Math.floor(level / 2))
   const boars = level >= 3 ? 1 + Math.min(2, Math.floor((level - 3) / 3)) : 0
@@ -158,7 +164,9 @@ export function buildMine(level: number, seed: number): MineItem[] {
   for (let i = 0; i < mediums; i += 1) place("gold_med", 0.15)
   for (let i = 0; i < larges; i += 1) place("gold_large", 0.45)
   for (let i = 0; i < diamonds; i += 1) place("diamond", 0.55)
-  for (let i = 0; i < rocks; i += 1) place("rock")
+  for (let i = 0; i < smallRocks; i += 1) place("rock_small")
+  for (let i = 0; i < mediumRocks; i += 1) place("rock_med")
+  for (let i = 0; i < largeRocks; i += 1) place("rock_large")
   for (let i = 0; i < bags; i += 1) place("bag", 0.2)
   for (let i = 0; i < barrels; i += 1) place("barrel", 0.3)
 
