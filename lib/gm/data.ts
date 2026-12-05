@@ -25,8 +25,8 @@ export const ITEM_SPEC: Record<ItemKind, ItemSpec> = {
   gold_med: { label: "Medium gold", points: 300, pull: 108, r: 17 },
   gold_large: { label: "Large gold", points: 780, pull: 62, r: 24 },
   diamond: { label: "Diamond", points: 940, pull: 320, r: 11 },
-  rock_small: { label: "Small rock", points: 10, pull: 65, r: 12 },
-  rock_med: { label: "Medium rock", points: 22, pull: 46, r: 15 },
+  rock_small: { label: "Small rock", points: 10, pull: 65, r: 9 },
+  rock_med: { label: "Medium rock", points: 22, pull: 46, r: 13 },
   rock_large: { label: "Large rock", points: 35, pull: 28, r: 19 },
   bag: { label: "Lucky bag", points: 0, pull: 160, r: 15 },
   boar: { label: "Wild boar", points: 40, pull: 132, r: 18 },
@@ -151,10 +151,10 @@ export function buildMine(level: number, seed: number): MineItem[] {
 
   const smalls = 5 + Math.round(rng() * 2)
   const mediums = 3 + Math.min(3, Math.floor(level / 2))
-  const larges = 1 + Math.min(3, Math.floor(level / 3))
+  const larges = 2 + Math.min(3, Math.floor(level / 3))
   const diamonds = level >= 2 ? 1 + Math.min(2, Math.floor(level / 4)) : 1
-  const smallRocks = 2 + Math.min(6, Math.floor(level * 0.75))
-  const mediumRocks = 1 + Math.min(3, Math.floor(level / 3))
+  const smallRocks = 1 + Math.min(3, Math.floor(level * 0.75))
+  const mediumRocks = 1 + Math.min(2, Math.floor(level / 3))
   const largeRocks = 1 + Math.min(2, Math.floor(level / 5))
   const bags = 1 + Math.min(2, Math.floor(level / 3))
   const barrels = Math.min(4, Math.floor(level / 2))
