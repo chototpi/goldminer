@@ -259,7 +259,7 @@ export function step(s: GameState, dtRaw: number) {
   }
 
   if (s.phase === "swing") {
-    const speed = SWING_BASE + s.plan.level * 0.045
+    const speed = SWING_BASE
     s.angle += s.dir * speed * dt
     if (s.angle > SWING_MAX_ANGLE) {
       s.angle = SWING_MAX_ANGLE
