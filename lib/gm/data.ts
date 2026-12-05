@@ -76,7 +76,7 @@ export function planFor(level: number): LevelPlan {
   const n = Math.max(1, Math.min(999, Math.floor(level)))
   return {
     level: n,
-    target: 600 + Math.round(260 * (n - 1) * (1 + (n - 1) * 0.06)),
+    target: 600 + Math.round(180 * (n - 1) * (1 + (n - 1) * 0.06)),
     seconds: 60,
     dynamite: 3,
     minY: Math.min(GROUND_Y + 150, GROUND_Y + 34 + (n - 1) * 8),
@@ -159,16 +159,32 @@ export function buildMine(level: number, seed: number): MineItem[] {
   const bags = 1 + Math.min(2, Math.floor(level / 3))
   const barrels = Math.min(4, Math.floor(level / 2))
   const boars = level >= 3 ? 1 + Math.min(2, Math.floor((level - 3) / 3)) : 0
+  
+  const spawnList: ItemKind[] = []
 
-  for (let i = 0; i < smalls; i += 1) place("gold_small")
-  for (let i = 0; i < mediums; i += 1) place("gold_med", 0.15)
-  for (let i = 0; i < larges; i += 1) place("gold_large", 0.45)
-  for (let i = 0; i < diamonds; i += 1) place("diamond", 0.55)
-  for (let i = 0; i < smallRocks; i += 1) place("rock_small")
-  for (let i = 0; i < mediumRocks; i += 1) place("rock_med")
-  for (let i = 0; i < largeRocks; i += 1) place("rock_large")
-  for (let i = 0; i < bags; i += 1) place("bag", 0.2)
-  for (let i = 0; i < barrels; i += 1) place("barrel", 0.3)
+  for (let i = 0; i < smalls; i += 1) spawnList.push("gold_small")
+  for (let i = 0; i < mediums; i += 1) spawnList.push("gold_med")
+  for (let i = 0; i < larges; i += 1) spawnList.push("gold_large")
+  for (let i = 0; i < diamonds; i += 1) spawnList.push("diamond")
+
+  for (let i = 0; i < smallRocks; i += 1) spawnList.push("rock_small")
+  for (let i = 0; i < mediumRocks; i += 1) spawnList.push("rock_med")
+  for (let i = 0; i < largeRocks; i += 1) spawnList.push("rock_large")
+
+  for (let i = 0; i < bags; i += 1) spawnList.push("bag")
+  for (let i = 0; i < barrels; i += 1) spawnList.push("barrel")
+
+  for (let i = spawnList.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1))
+    const temp = spawnList[i]
+    spawnList[i] = spawnList[j]
+    spawnList[j] = temp
+  }
+
+  for (const kind of spawnList) {
+    place(kind)
+  }
+
 
   for (let i = 0; i < boars; i += 1) {
     const r = ITEM_SPEC.boar.r
