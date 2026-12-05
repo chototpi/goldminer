@@ -1,0 +1,12 @@
+Gold Miner update
+
+Changes:
+- Added synthesized arcade sound effects using the Web Audio API. No external audio files are required.
+- Added an in-game sound on/off toggle.
+- Added sound cues for hook launch, gold, diamond, rocks, boars, lucky bags and their outcomes, bombs/barrels, victory and game over.
+- Changed the Lucky Bag fast-pull power from 3 boosted grabs to a 12-second timed effect. While active, the existing FAST_PULL_MULTIPLIER (2.3x) applies to the hook's pull speed.
+- The HUD displays the remaining Fast Pull seconds.
+
+Notes:
+- Browsers may block audio until the player interacts with the game. Audio is unlocked on the first hook action.
+- To change the Lucky Bag power duration, edit `12` in `lib/gm/engine.ts` where `fastPullTimeLeft` is assigned.

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { FIELD_H, FIELD_W, formatScore, formatTime } from "@/lib/gm/data"
 import { createGame, dropHook, step, throwDynamite, type GameState } from "@/lib/gm/engine"
 import { render } from "@/lib/gm/render"
+import { isGameSoundEnabled, playGameSound, setGameSoundEnabled, unlockGameSound } from "@/lib/gm/sound"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import {
   consumeBooster,
@@ -36,7 +37,7 @@ interface Snapshot {
   target: number
   timeLeft: number
   dynamite: number
-  fastGrabs: number
+  fastPullTimeLeft: number
   goldMultiplier: number
   level: number
   canDrop: boolean
@@ -50,7 +51,7 @@ function snapshotOf(s: GameState): Snapshot {
     target: s.plan.target,
     timeLeft: s.timeLeft,
     dynamite: s.dynamite,
-    fastGrabs: s.fastGrabs,
+    fastPullTimeLeft: s.fastPullTimeLeft,
     goldMultiplier: s.goldMultiplier,
     level: s.plan.level,
     canDrop: s.phase === "swing" && s.status === "playing",
@@ -90,6 +91,7 @@ export function GameScreen({
   const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
   const [boosterMessage, setBoosterMessage] = useState("")
   const [adStatus, setAdStatus] = useState<RewardedAdStatus | null>(null)
+  const [soundOn, setSoundOn] = useState(() => isGameSoundEnabled())
 
   // Automatically dismiss booster notifications after six seconds.
   useEffect(() => {
@@ -222,6 +224,7 @@ export function GameScreen({
     if (doneRef.current || state.status !== "playing" || state.score < state.plan.target) return
     doneRef.current = true
     state.status = "cleared"
+    playGameSound("victory")
     state.timeLeft = Math.max(0, state.timeLeft)
     state.banner = "Level Complete!"
     state.bannerLife = 1.2
@@ -408,12 +411,26 @@ export function GameScreen({
               {hud.goldMultiplier > 1 ? (
                 <span className="rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">Gold ×2</span>
               ) : null}
-              {hud.fastGrabs > 0 ? (
+              {hud.fastPullTimeLeft > 0 ? (
                 <span className="gm-anim-pop flex items-center gap-1 rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-accent-foreground">
                   <IconSparkle className="h-3 w-3" />
-                  Fast x{hud.fastGrabs}
+                  Fast {Math.ceil(hud.fastPullTimeLeft)}s
                 </span>
               ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundOn
+                  setSoundOn(next)
+                  setGameSoundEnabled(next)
+                  if (next) unlockGameSound()
+                }}
+                className="rounded-full bg-secondary px-2 py-1 text-[11px] font-bold text-foreground"
+                aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
+                title={soundOn ? "Sound on" : "Sound off"}
+              >
+                {soundOn ? "🔊" : "🔇"}
+              </button>
               <span className="gm-nums text-xs font-semibold text-foreground/70">
                 Total {formatScore(total)}
               </span>

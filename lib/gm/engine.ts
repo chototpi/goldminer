@@ -43,6 +43,8 @@ export interface Spark {
   tone: "gold" | "gem" | "blast" | "smoke"
 }
 
+export type GameSoundEvent = "hook" | "gold" | "diamond" | "rock" | "boar" | "bag" | "bonus" | "power" | "carrot" | "bomb" | "barrel" | "victory" | "gameOver"
+
 export interface GameState {
   plan: LevelPlan
   score: number
@@ -51,7 +53,8 @@ export interface GameState {
   dynamite: number
   baseDynamite: number
   boosterBombs: number
-  fastGrabs: number
+  fastPullTimeLeft: number
+  soundEvents: GameSoundEvent[]
   angle: number
   dir: 1 | -1
   rope: number
@@ -78,7 +81,8 @@ export function createGame(level: number, seed: number, bombsRemaining = 3): Gam
     dynamite: Math.max(0, Math.floor(bombsRemaining)),
     baseDynamite: Math.max(0, Math.floor(bombsRemaining)),
     boosterBombs: 0,
-    fastGrabs: 0,
+    fastPullTimeLeft: 0,
+    soundEvents: [],
     angle: 0,
     dir: 1,
     rope: ROPE_MIN,
@@ -117,10 +121,15 @@ function burst(s: GameState, x: number, y: number, tone: Spark["tone"], count: n
   if (s.sparks.length > 140) s.sparks.splice(0, s.sparks.length - 140)
 }
 
+function emitSound(s: GameState, event: GameSoundEvent) {
+  s.soundEvents.push(event)
+}
+
 /** Player pressed drop. */
 export function dropHook(s: GameState) {
   if (s.status !== "playing" || s.phase !== "swing") return
   s.phase = "drop"
+  emitSound(s, "hook")
 }
 
 /** Player pressed dynamite: blow up whatever the claw is dragging. */
@@ -130,6 +139,7 @@ export function throwDynamite(s: GameState) {
   if (s.phase !== "pull" || !s.grabbed) return
   const tip = clawTip(s)
   s.dynamite -= 1
+  emitSound(s, "bomb")
   if (s.baseDynamite > 0) s.baseDynamite -= 1
   else if (s.boosterBombs > 0) s.boosterBombs -= 1
   s.grabbed.gone = true
@@ -142,6 +152,7 @@ export function throwDynamite(s: GameState) {
 }
 
 function explodeBarrel(s: GameState, barrel: MineItem) {
+  emitSound(s, "barrel")
   barrel.gone = true
   s.shake = Math.max(s.shake, 12)
   burst(s, barrel.x, barrel.y, "blast", 30)
@@ -164,23 +175,32 @@ function explodeBarrel(s: GameState, barrel: MineItem) {
 function collect(s: GameState, item: MineItem) {
   const tip = clawTip(s)
   if (item.kind === "bag") {
+    emitSound(s, "bag")
     const outcome = rollBag(s.rng)
     if (outcome === "bonus") {
+      emitSound(s, "bonus")
       const bonus = 150 + Math.round(s.rng() * 350)
       const earned = bonus * s.goldMultiplier
       s.score += earned
       pushFloater(s, tip.x, tip.y + 8, `+${earned}`, "gold")
       burst(s, tip.x, tip.y, "gold", 14)
     } else if (outcome === "power") {
-      s.fastGrabs = 3
-      pushFloater(s, tip.x, tip.y + 8, "Fast pull x3!", "power")
+      s.fastPullTimeLeft = Math.max(s.fastPullTimeLeft, 12)
+      emitSound(s, "power")
+      pushFloater(s, tip.x, tip.y + 8, "Fast pull 12s!", "power")
       burst(s, tip.x, tip.y, "gem", 14)
     } else {
+      emitSound(s, "carrot")
       s.score += ITEM_SPEC.carrot.points
       pushFloater(s, tip.x, tip.y + 8, "A carrot...", "bad")
     }
     return
   }
+
+  if (item.kind === "diamond" || item.carries) emitSound(s, "diamond")
+  else if (item.kind.startsWith("gold_")) emitSound(s, "gold")
+  else if (item.kind.startsWith("rock_")) emitSound(s, "rock")
+  else if (item.kind === "boar") emitSound(s, "boar")
 
   const isGold = item.kind === "gold_small" || item.kind === "gold_med" || item.kind === "gold_large"
   const earned = item.points * (isGold ? s.goldMultiplier : 1)
@@ -223,6 +243,7 @@ export function step(s: GameState, dtRaw: number) {
   if (s.status !== "playing") return
 
   s.timeLeft -= dt
+  if (s.fastPullTimeLeft > 0) s.fastPullTimeLeft = Math.max(0, s.fastPullTimeLeft - dt)
 
   // boars patrol
   for (const it of s.items) {
@@ -275,7 +296,7 @@ export function step(s: GameState, dtRaw: number) {
       s.grabbed = null
       s.phase = "recoil"
     } else {
-      const fast = s.fastGrabs > 0
+      const fast = s.fastPullTimeLeft > 0
       s.rope -= pullSpeedFor(item, fast) * dt
       const tip = clawTip(s)
       item.x = tip.x
@@ -290,7 +311,7 @@ export function step(s: GameState, dtRaw: number) {
       }
       if (s.phase === "pull" && s.rope <= ROPE_MIN) {
         s.rope = ROPE_MIN
-        if (fast) s.fastGrabs -= 1
+        
         item.gone = true
         collect(s, item)
         s.grabbed = null
@@ -312,8 +333,10 @@ export function step(s: GameState, dtRaw: number) {
   if (s.timeLeft <= 0) {
     s.timeLeft = 0
     s.status = s.score >= s.plan.target ? "cleared" : "over"
+    if (s.status === "over") emitSound(s, "gameOver")
     if (s.status === "cleared") {
       s.banner = "Level Complete!"
+      emitSound(s, "victory")
       s.bannerLife = 2
     }
   }
