@@ -29,7 +29,7 @@ export function OverScreen({
   newBestLevel: boolean
   onPlayAgain: () => void
   onHome: () => void
-  submissionStatus?: "idle" | "saving" | "saved" | "failed"
+  submissionStatus?: "idle" | "saving" | "saved" | "failed" | "not-submitted"
 }) {
   return (
     <main className="gm-app-bg gm-safe-top gm-safe-bottom min-h-[100dvh]">
@@ -62,6 +62,7 @@ export function OverScreen({
         <p className="text-center text-xs font-semibold" aria-live="polite">
           {submissionStatus === "saving" ? "Saving your score to the leaderboard…" : null}
           {submissionStatus === "saved" ? "Your Gold from completed levels was saved to the leaderboard." : null}
+          {submissionStatus === "not-submitted" ? "No levels were completed, so no Gold was submitted to the leaderboard." : null}
           {submissionStatus === "failed" ? "Your score could not be submitted. Please check your connection and contact support before leaving this screen." : null}
         </p>
 

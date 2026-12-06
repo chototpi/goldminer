@@ -34,7 +34,7 @@ function GoldMiner() {
   const [goldMultiplier, setGoldMultiplier] = useState(1)
   const [bombsRemaining, setBombsRemaining] = useState(3)
   const [runId, setRunId] = useState(() => newRunId())
-  const [scoreSubmitStatus, setScoreSubmitStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle")
+  const [scoreSubmitStatus, setScoreSubmitStatus] = useState<"idle" | "saving" | "saved" | "failed" | "not-submitted">("idle")
   const [playStartError, setPlayStartError] = useState("")
   const [forcePlayLimit, setForcePlayLimit] = useState(false)
   const pendingRunIdRef = useRef<string | null>(null)
@@ -108,16 +108,26 @@ function GoldMiner() {
   }, [level])
 
   const handleFailed = useCallback(
-    (levelScore: number, completedLevel = level) => {
+    (_levelScore: number, completedLevel = Math.max(0, level - 1)) => {
       if (scoreSubmittedRef.current) return
       scoreSubmittedRef.current = true
-      const total = carry + levelScore
+
+      // Only scores banked from fully cleared levels count toward the leaderboard.
+      // The current failed/unfinished level is deliberately excluded.
+      const total = carry
       const before = bestsRef.current
       setBeatScore(total > before.bestScore)
       setBeatLevel(completedLevel > before.bestLevel)
       setFinalScore(total)
       setFinalLevel(completedLevel)
       setScreen("over")
+
+      // Do not send an empty run to the leaderboard when no level was cleared.
+      if (completedLevel <= 0 || total <= 0) {
+        setScoreSubmitStatus("not-submitted")
+        return
+      }
+
       setScoreSubmitStatus("saving")
 
       void api.post<{ success: boolean; recorded?: boolean; error?: string }>("/api/goldminer/scores", {
