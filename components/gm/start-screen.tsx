@@ -435,8 +435,8 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
               >
                 <IconPlay className="mr-2 h-4 w-4" />
                 Play for Fun · Unlimited
-                <p className="mt-1.5 text-center text-[11px] text-muted-foreground">No leaderboard · No rewards · Starts at Level 1</p>
               </Button>
+              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">No leaderboard · No rewards · Starts at Level 1</p>
             </div>
             {playAdStatus?.remaining === 0 ? <p className="text-xs text-muted-foreground">You have reached the shared limit of 6 rewarded ads today.</p> : null}
             {playPurchaseMessage ? <p className="break-words text-xs text-muted-foreground">{playPurchaseMessage}</p> : null}
