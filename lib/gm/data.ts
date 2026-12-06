@@ -76,7 +76,7 @@ export function planFor(level: number): LevelPlan {
   const n = Math.max(1, Math.min(999, Math.floor(level)))
   return {
     level: n,
-    target: 900 + Math.round(260 * (n - 1) * (1 + (n - 1) * 0.06)),
+    target: 900 + Math.round(11000 * (1 - Math.exp(-(n - 1) / 12))),
     seconds: 75,
     dynamite: 3,
     minY: Math.min(GROUND_Y + 150, GROUND_Y + 34 + (n - 1) * 8),
