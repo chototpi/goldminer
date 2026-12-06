@@ -4,7 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { FIELD_H, FIELD_W, formatScore, formatTime } from "@/lib/gm/data"
 import { createGame, dropHook, step, throwDynamite, type GameState } from "@/lib/gm/engine"
 import { render } from "@/lib/gm/render"
-import { isGameSoundEnabled, playGameSound, setGameSoundEnabled, unlockGameSound } from "@/lib/gm/sound"
+import {
+  isGameSoundEnabled,
+  playGameSound,
+  setGameSoundEnabled,
+  unlockGameSound,
+  startGameReel,
+  stopGameReel,
+} from "@/lib/gm/sound"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import {
   consumeBooster,
@@ -237,7 +244,7 @@ export function GameScreen({
     if (doneRef.current || state.status !== "playing" || state.score < state.plan.target) return
     doneRef.current = true
     state.status = "cleared"
-    playGameSound("victory")
+    state.soundEvents.push("victory")
     state.timeLeft = Math.max(0, state.timeLeft)
     state.banner = "Level Complete!"
     state.bannerLife = 1.2
@@ -264,6 +271,11 @@ export function GameScreen({
     let raf = 0
     let last = performance.now()
     let hudAt = 0
+    let lastWholeSecond = Math.ceil(gameRef.current.timeLeft)
+
+    const unlock = () => unlockGameSound()
+    window.addEventListener("pointerdown", unlock, { once: true })
+    window.addEventListener("keydown", unlock, { once: true })
 
     const resize = () => {
       const dpr = Math.min(2.5, window.devicePixelRatio || 1)
@@ -282,6 +294,25 @@ export function GameScreen({
       const s = gameRef.current
 
       if (!pausedRef.current) step(s, dt)
+
+      // Drain engine sound events once so each gameplay event plays exactly once.
+      if (s.soundEvents.length) {
+        for (const event of s.soundEvents) playGameSound(event)
+        s.soundEvents.length = 0
+      }
+
+      // Reproduce the old continuous rope/reel sound while pulling a load.
+      if (!pausedRef.current && s.phase === "pull" && s.grabbed) {
+        startGameReel(s.grabbed.pull < 90)
+      } else {
+        stopGameReel()
+      }
+
+      const wholeSecond = Math.ceil(s.timeLeft)
+      if (!pausedRef.current && wholeSecond <= 10 && wholeSecond > 0 && wholeSecond !== lastWholeSecond) {
+        playGameSound("tick")
+      }
+      lastWholeSecond = wholeSecond
 
       const scale = canvas.width / FIELD_W
       ctx.setTransform(scale, 0, 0, canvas.height / FIELD_H, 0, 0)
@@ -310,6 +341,9 @@ export function GameScreen({
     return () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
+      stopGameReel()
+      window.removeEventListener("pointerdown", unlock)
+      window.removeEventListener("keydown", unlock)
     }
   }, [])
 
