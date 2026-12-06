@@ -415,6 +415,28 @@ export function GameScreen({
                 <IconClock className="h-4 w-4" />
                 {formatTime(hud.timeLeft)}
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundOn
+                  setSoundOn(next)
+                  setGameSoundEnabled(next)
+                  if (next) unlockGameSound()
+                }}
+                aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
+                aria-pressed={!soundOn}
+                title={soundOn ? "Sound on" : "Sound off"}
+                className="gm-press flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary text-foreground"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+                  {soundOn ? (
+                    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+                  ) : (
+                    <path d="m16 9 5 6m0-6-5 6" />
+                  )}
+                </svg>
+              </button>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -467,20 +489,6 @@ export function GameScreen({
                   Fast {Math.ceil(hud.fastPullTimeLeft)}s
                 </span>
               ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !soundOn
-                  setSoundOn(next)
-                  setGameSoundEnabled(next)
-                  if (next) unlockGameSound()
-                }}
-                className="rounded-full bg-secondary px-2 py-1 text-[11px] font-bold text-foreground"
-                aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
-                title={soundOn ? "Sound on" : "Sound off"}
-              >
-                {soundOn ? "🔊" : "🔇"}
-              </button>
               <span className="gm-nums text-xs font-semibold text-foreground/70">
                 Total {formatScore(total)}
               </span>
