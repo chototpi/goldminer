@@ -70,7 +70,7 @@ function dateLabel(periodKey: string, period: RankingPeriod) {
     : `${date.toLocaleDateString("en-US", { day: "numeric", month: "short" })} – ${new Date(date.getTime() + 6 * 86400000).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
 }
 
-export function StartScreen({ record, statsError, onPlay, playError, forcePlayLimit = false }: { record: GameRecord; statsError?: string; onPlay: () => void; playError?: string; forcePlayLimit?: boolean }) {
+export function StartScreen({ record, statsError, onPlay, onCasualPlay, playError, forcePlayLimit = false }: { record: GameRecord; statsError?: string; onPlay: () => void; onCasualPlay: () => void; playError?: string; forcePlayLimit?: boolean }) {
   const [period, setPeriod] = useState<RankingPeriod>("daily")
   const [previousPeriod, setPreviousPeriod] = useState<RankingPeriod>("daily")
   const [winners, setWinners] = useState<WinnersResponse["periods"] | null>(null)
@@ -290,6 +290,15 @@ export function StartScreen({ record, statsError, onPlay, playError, forcePlayLi
               <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (playAllowance.freeUsed / playAllowance.freeLimit) * 100)}%` }} />
             </div>
             {playAllowance.bonusAvailable > 0 ? <p className="text-[11px] text-foreground/60">Extra plays available: {playAllowance.bonusAvailable}</p> : null}
+            {playAllowance.freeUsed >= playAllowance.freeLimit ? (
+              <div className="pt-2">
+                <Button className="w-full" variant="secondary" onClick={onCasualPlay}>
+                  <IconPlay className="mr-2 h-4 w-4" />
+                  Play for Fun · Unlimited
+                </Button>
+                <p className="mt-1 text-center text-[10px] text-foreground/55">No leaderboard · No rewards · Starts at Level 1</p>
+              </div>
+            ) : null}
           </div>
         ) : loadingPlays ? <p className="-mt-2 text-center text-[11px] text-foreground/50">Loading daily plays…</p> : null}
 
@@ -424,6 +433,13 @@ export function StartScreen({ record, statsError, onPlay, playError, forcePlayLi
               <Button disabled={playPurchaseBusy || playAdBusy || !sdk} onClick={buyExtraPlay}>
                 {playPurchaseBusy ? "Processing Pi payment…" : "Pay 0.1 Pi · +1 Play"}
               </Button>
+            </div>
+            <div className="border-t border-[color:var(--gm-line)] pt-3">
+              <Button className="w-full" variant="secondary" onClick={() => { setPlayLimitOpen(false); onCasualPlay() }}>
+                <IconPlay className="mr-2 h-4 w-4" />
+                Play for Fun · Unlimited
+              </Button>
+              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">No leaderboard · No rewards · Starts at Level 1</p>
             </div>
             {playAdStatus?.remaining === 0 ? <p className="text-xs text-muted-foreground">You have reached the shared limit of 6 rewarded ads today.</p> : null}
             {playPurchaseMessage ? <p className="break-words text-xs text-muted-foreground">{playPurchaseMessage}</p> : null}

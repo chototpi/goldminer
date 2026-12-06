@@ -10,6 +10,7 @@ import { api } from "@/lib/api"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 
 type Screen = "start" | "starting" | "play" | "over"
+type PlayMode = "ranked" | "casual"
 
 function newSeed() {
   return Math.floor(Math.random() * 1_000_000) + 1
@@ -24,6 +25,7 @@ function GoldMiner() {
   const { ready, record, statsError, refreshStats } = useGm()
   const { accessToken } = usePiAuth()
   const [screen, setScreen] = useState<Screen>("start")
+  const [playMode, setPlayMode] = useState<PlayMode>("ranked")
   const [level, setLevel] = useState(1)
   const [seed, setSeed] = useState(() => newSeed())
   const [carry, setCarry] = useState(0)
@@ -40,12 +42,13 @@ function GoldMiner() {
   const [forcePlayLimit, setForcePlayLimit] = useState(false)
   const pendingRunIdRef = useRef<string | null>(null)
   const pendingProgressRef = useRef<number | null>(null)
+  const pendingProgressRunIdRef = useRef<string | null>(null)
   const runStartedAt = useRef(Date.now())
   const scoreSubmittedRef = useRef(false)
   const bestsRef = useRef(record)
   bestsRef.current = record
 
-  const startRun = useCallback(async () => {
+  const startRun = useCallback(async (mode: PlayMode = "ranked") => {
     if (!accessToken) return
     const nextRunId = pendingRunIdRef.current || newRunId()
     pendingRunIdRef.current = nextRunId
@@ -53,16 +56,23 @@ function GoldMiner() {
     setScreen("starting")
     let resumedLevel = 1
     try {
-      // Ensure the last cleared level is committed before the server chooses the next start level.
-      if (pendingProgressRef.current !== null) {
+      // Casual runs are local-only: always start at Level 1 and never write progress.
+      if (mode === "ranked" && pendingProgressRef.current !== null) {
         const levelToSave = pendingProgressRef.current
-        await api.post("/api/goldminer/plays/progress/complete", { completedLevel: levelToSave })
-        if (pendingProgressRef.current === levelToSave) pendingProgressRef.current = null
+        const progressRunId = pendingProgressRunIdRef.current
+        if (!progressRunId) throw new Error("Missing ranked run reference for pending progress")
+        await api.post("/api/goldminer/plays/progress/complete", { completedLevel: levelToSave, runId: progressRunId })
+        if (pendingProgressRef.current === levelToSave && pendingProgressRunIdRef.current === progressRunId) {
+          pendingProgressRef.current = null
+          pendingProgressRunIdRef.current = null
+        }
       }
-      const { data: playData } = await api.post<{ success: boolean; currentLevel?: number }>(
-        "/api/goldminer/plays/start", { accessToken, runId: nextRunId }
-      )
-      resumedLevel = Math.max(1, Math.min(1000, Number(playData?.currentLevel || 1)))
+      if (mode === "ranked") {
+        const { data: playData } = await api.post<{ success: boolean; currentLevel?: number }>(
+          "/api/goldminer/plays/start", { accessToken, runId: nextRunId }
+        )
+        resumedLevel = Math.max(1, Math.min(1000, Number(playData?.currentLevel || 1)))
+      }
       pendingRunIdRef.current = null
       setForcePlayLimit(false)
     } catch (error) {
@@ -78,6 +88,7 @@ function GoldMiner() {
       setScreen("start")
       return
     }
+    setPlayMode(mode)
     setLevel(resumedLevel)
     setCarry(0)
     setGoldMultiplier(1)
@@ -91,24 +102,32 @@ function GoldMiner() {
     setScreen("play")
   }, [accessToken])
 
+  const startCasualRun = useCallback(() => startRun("casual"), [startRun])
+
   const handleCleared = useCallback((levelScore: number) => {
     // Persist the cleared level; a new run waits for this write to finish.
-    pendingProgressRef.current = level
-    void api.post("/api/goldminer/plays/progress/complete", { completedLevel: level })
-      .then(() => {
-        if (pendingProgressRef.current === level) pendingProgressRef.current = null
-      })
-      .catch((error) => {
-        // Keep the level pending so the next start attempt retries the save first.
-        console.error("[Gold Miner] Could not save level progress; it will be retried before the next run:", error)
-      })
+    if (playMode === "ranked") {
+      pendingProgressRef.current = level
+      pendingProgressRunIdRef.current = runId
+      void api.post("/api/goldminer/plays/progress/complete", { completedLevel: level, runId })
+        .then(() => {
+          if (pendingProgressRef.current === level && pendingProgressRunIdRef.current === runId) {
+            pendingProgressRef.current = null
+            pendingProgressRunIdRef.current = null
+          }
+        })
+        .catch((error) => {
+          // Keep the level pending so the next ranked start retries the save first.
+          console.error("[Gold Miner] Could not save ranked level progress; it will be retried before the next run:", error)
+        })
+    }
     setCarry((prev) => prev + levelScore)
     // x2 is level-scoped: the next level starts at the normal multiplier.
     setGoldMultiplier(1)
     setDiamondMultiplier(1)
     setLevel((prev) => prev + 1)
     setSeed(newSeed())
-  }, [level])
+  }, [level, playMode, runId])
 
   const handleFailed = useCallback(
     (_levelScore: number, completedLevel = Math.max(0, level - 1)) => {
@@ -119,14 +138,15 @@ function GoldMiner() {
       // The current failed/unfinished level is deliberately excluded.
       const total = carry
       const before = bestsRef.current
-      setBeatScore(total > before.bestScore)
-      setBeatLevel(completedLevel > before.bestLevel)
+      const ranked = playMode === "ranked"
+      setBeatScore(ranked && total > before.bestScore)
+      setBeatLevel(ranked && completedLevel > before.bestLevel)
       setFinalScore(total)
       setFinalLevel(completedLevel)
       setScreen("over")
 
       // Do not send an empty run to the leaderboard when no level was cleared.
-      if (completedLevel <= 0 || total <= 0) {
+      if (playMode === "casual" || completedLevel <= 0 || total <= 0) {
         setScoreSubmitStatus("not-submitted")
         return
       }
@@ -148,7 +168,7 @@ function GoldMiner() {
         setScoreSubmitStatus("failed")
       })
     },
-    [carry, level, runId, refreshStats],
+    [carry, level, runId, refreshStats, playMode],
   )
 
   const handleQuit = useCallback(() => {
@@ -160,7 +180,7 @@ function GoldMiner() {
 
   return (
     <>
-      {screen === "start" ? <StartScreen record={record} statsError={statsError} onPlay={startRun} playError={playStartError} forcePlayLimit={forcePlayLimit} /> : null}
+      {screen === "start" ? <StartScreen record={record} statsError={statsError} onPlay={() => startRun("ranked")} onCasualPlay={startCasualRun} playError={playStartError} forcePlayLimit={forcePlayLimit} /> : null}
       {screen === "starting" ? <LoadingScreen message="Preparing your mine…" /> : null}
       {screen === "play" ? (
         <GameScreen
@@ -187,9 +207,10 @@ function GoldMiner() {
           record={record}
           newBestScore={beatScore}
           newBestLevel={beatLevel}
-          onPlayAgain={startRun}
+          onPlayAgain={() => startRun(playMode)}
           onHome={() => setScreen("start")}
           submissionStatus={scoreSubmitStatus}
+          playMode={playMode}
         />
       ) : null}
     </>

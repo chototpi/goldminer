@@ -21,6 +21,7 @@ export function OverScreen({
   onPlayAgain,
   onHome,
   submissionStatus = "idle",
+  playMode = "ranked",
 }: {
   level: number
   score: number
@@ -30,6 +31,7 @@ export function OverScreen({
   onPlayAgain: () => void
   onHome: () => void
   submissionStatus?: "idle" | "saving" | "saved" | "failed" | "not-submitted"
+  playMode?: "ranked" | "casual"
 }) {
   return (
     <main className="gm-app-bg gm-safe-top gm-safe-bottom min-h-[100dvh]">
@@ -37,6 +39,7 @@ export function OverScreen({
         <header className="gm-anim-fade-up flex flex-col items-center gap-3 text-center">
           <GoldMinerLogo className="h-16 w-16" />
           <h1 className="gm-display text-3xl">Mine closed</h1>
+          {playMode === "casual" ? <p className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground/70">CASUAL · NOT RANKED</p> : null}
           <p className="max-w-xs text-pretty text-sm text-foreground/75">
             {level > 0 ? `Your run has ended after completing Level ${level}.` : "Your run ended before completing the first level."} The lift is back at the surface — try a fresh shaft.
           </p>
@@ -60,23 +63,26 @@ export function OverScreen({
         </Card>
 
         <p className="text-center text-xs font-semibold" aria-live="polite">
-          {submissionStatus === "saving" ? "Saving your score to the leaderboard…" : null}
-          {submissionStatus === "saved" ? "Your Gold from completed levels was saved to the leaderboard." : null}
-          {submissionStatus === "not-submitted" ? "No levels were completed, so no Gold was submitted to the leaderboard." : null}
-          {submissionStatus === "failed" ? "Your score could not be submitted. Please check your connection and contact support before leaving this screen." : null}
+          {playMode === "casual" ? "Casual run · Your score was not saved and does not affect the leaderboard." : null}
+          {playMode === "ranked" && submissionStatus === "saving" ? "Saving your score to the leaderboard…" : null}
+          {playMode === "ranked" && submissionStatus === "saved" ? "Your Gold from completed levels was saved to the leaderboard." : null}
+          {playMode === "ranked" && submissionStatus === "not-submitted" ? "No levels were completed, so no Gold was submitted to the leaderboard." : null}
+          {playMode === "ranked" && submissionStatus === "failed" ? "Your score could not be submitted. Please check your connection and contact support before leaving this screen." : null}
         </p>
 
         <div className="gm-anim-fade-up gm-delay-1 flex gap-2">
-          <StatTile
-            label="Best level"
-            value={record.bestLevel > 0 ? String(record.bestLevel) : "—"}
-            icon={<IconLayers className="h-3.5 w-3.5" />}
-          />
-          <StatTile
-            label="High score"
-            value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"}
-            icon={<IconTrophy className="h-3.5 w-3.5" />}
-          />
+          {playMode === "ranked" ? <>
+            <StatTile
+              label="Best level"
+              value={record.bestLevel > 0 ? String(record.bestLevel) : "—"}
+              icon={<IconLayers className="h-3.5 w-3.5" />}
+            />
+            <StatTile
+              label="High score"
+              value={record.bestScore > 0 ? formatScore(record.bestScore) : "—"}
+              icon={<IconTrophy className="h-3.5 w-3.5" />}
+            />
+          </> : null}
         </div>
 
         <div className="gm-anim-fade-up gm-delay-2 flex flex-col gap-2">
