@@ -38,6 +38,7 @@ export async function logRewardedAd(
   accessToken: string,
   boostType: GoldMinerBoosterType,
   adId?: string,
+  playMode: "ranked" | "casual" = "ranked",
 ): Promise<RewardedAdStatus> {
   let data: ({ success: boolean; error?: string } & RewardedAdStatus)
   try {
@@ -46,6 +47,7 @@ export async function logRewardedAd(
       {
         accessToken,
         boost_type: boostType,
+        play_mode: playMode,
         status: "completed",
         ad_id: adId || null,
         request_id: crypto.randomUUID(),

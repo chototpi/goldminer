@@ -198,6 +198,7 @@ function GoldMiner() {
           bombsRemaining={bombsRemaining}
           onActivateBomb={() => setBombsRemaining((count) => count + 1)}
           onUseBomb={() => setBombsRemaining((count) => Math.max(0, count - 1))}
+          playMode={playMode}
         />
       ) : null}
       {screen === "over" ? (

@@ -83,6 +83,7 @@ export function GameScreen({
   bombsRemaining,
   onActivateBomb,
   onUseBomb,
+  playMode,
 }: {
   level: number
   carryScore: number
@@ -97,6 +98,7 @@ export function GameScreen({
   bombsRemaining: number
   onActivateBomb: () => void
   onUseBomb: () => void
+  playMode: "ranked" | "casual"
 }) {
   const { sdk, accessToken } = usePiAuth()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -131,7 +133,7 @@ export function GameScreen({
   pausedRef.current = paused || outcome !== "none"
 
   useEffect(() => {
-    if (!selectedBooster || !accessToken) return
+    if (!selectedBooster || !accessToken || playMode === "casual") return
     let cancelled = false
     setAdStatus(null)
     getRewardedAdStatus(accessToken)
@@ -140,7 +142,7 @@ export function GameScreen({
         if (!cancelled) setBoosterMessage(error instanceof Error ? error.message : "Unable to load daily ad limit.")
       })
     return () => { cancelled = true }
-  }, [selectedBooster, accessToken])
+  }, [selectedBooster, accessToken, playMode])
 
   // fresh level whenever the level or seed changes
   useEffect(() => {
@@ -182,11 +184,11 @@ export function GameScreen({
 
   const watchAdForBooster = async () => {
     if (!selectedBooster || boosterBusy || !accessToken) return
-    if (!adStatus) {
+    if (playMode === "ranked" && !adStatus) {
       setBoosterMessage("Daily ad limit is still loading. Please try again.")
       return
     }
-    if (adStatus.remaining <= 0) {
+    if (playMode === "ranked" && adStatus && adStatus.remaining <= 0) {
       setBoosterMessage("You have used all 6 free ads today. Please pay with Pi or come back tomorrow.")
       return
     }
@@ -198,8 +200,8 @@ export function GameScreen({
       const adResult = await showRewardedBoosterAd()
       setBoosterMessage("Recording rewarded ad…")
       // The backend re-checks the shared daily quota before recording the view.
-      const updatedStatus = await logRewardedAd(accessToken, type, adResult.adId)
-      setAdStatus(updatedStatus)
+      const updatedStatus = await logRewardedAd(accessToken, type, adResult.adId, playMode)
+      if (playMode === "ranked") setAdStatus(updatedStatus)
       activateBooster(type)
     } catch (error) {
       setBoosterMessage(error instanceof Error ? error.message : "Rewarded ad was not completed.")
@@ -663,11 +665,11 @@ export function GameScreen({
               <button
                 type="button"
                 onClick={() => void watchAdForBooster()}
-                disabled={!!boosterBusy || !adStatus || adStatus.remaining <= 0 || !accessToken}
+                disabled={!!boosterBusy || (playMode === "ranked" && (!adStatus || adStatus.remaining <= 0)) || !accessToken}
                 className="gm-press flex items-center justify-between rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-3 py-3 text-left font-bold disabled:opacity-50"
               >
-                <span className="flex items-center gap-2"><IconPlay className="h-5 w-5" /> Watch Ad {adStatus ? `${adStatus.watched}/${adStatus.dailyLimit}` : "…/6"}</span>
-                <span className="text-xs font-semibold text-foreground/60">{adStatus?.remaining === 0 ? "Limit reached" : "Free"}</span>
+                <span className="flex items-center gap-2"><IconPlay className="h-5 w-5" /> {playMode === "casual" ? "Watch Ad · Unlimited" : `Watch Ad ${adStatus ? `${adStatus.watched}/${adStatus.dailyLimit}` : "…/6"}`}</span>
+                <span className="text-xs font-semibold text-foreground/60">{playMode === "casual" ? "Free" : adStatus?.remaining === 0 ? "Limit reached" : "Free"}</span>
               </button>
               <button
                 type="button"
