@@ -3,12 +3,13 @@ import { api } from "@/lib/api";
 
 export const GOLD_MINER_BOOSTER_PRICE_PI = 0.1 as const;
 
-export type GoldMinerBoosterType = "time_15s" | "gold_x2" | "bomb_1";
+export type GoldMinerBoosterType = "time_15s" | "gold_x2" | "diamond_x2" | "bomb_1";
 export type BoosterInventory = Record<GoldMinerBoosterType, number>;
 
 export const EMPTY_BOOSTER_INVENTORY: BoosterInventory = {
   time_15s: 0,
   gold_x2: 0,
+  diamond_x2: 0,
   bomb_1: 0,
 };
 
@@ -151,6 +152,11 @@ export const GOLD_MINER_BOOSTERS: Record<GoldMinerBoosterType, {
     label: "2× Gold Rewards",
     description: "Double gold points for the current level only.",
     memo: "Gold Miner Booster: 2x Gold Rewards",
+  },
+  diamond_x2: {
+    label: "2× Diamond Rewards",
+    description: "Double diamond points for the current level only. Available from Level 18.",
+    memo: "Gold Miner Booster: 2x Diamond Rewards",
   },
   bomb_1: {
     label: "+1 Bomb",

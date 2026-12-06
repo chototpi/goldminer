@@ -32,6 +32,7 @@ function GoldMiner() {
   const [beatScore, setBeatScore] = useState(false)
   const [beatLevel, setBeatLevel] = useState(false)
   const [goldMultiplier, setGoldMultiplier] = useState(1)
+  const [diamondMultiplier, setDiamondMultiplier] = useState(1)
   const [bombsRemaining, setBombsRemaining] = useState(3)
   const [runId, setRunId] = useState(() => newRunId())
   const [scoreSubmitStatus, setScoreSubmitStatus] = useState<"idle" | "saving" | "saved" | "failed" | "not-submitted">("idle")
@@ -80,6 +81,7 @@ function GoldMiner() {
     setLevel(resumedLevel)
     setCarry(0)
     setGoldMultiplier(1)
+    setDiamondMultiplier(1)
     setBombsRemaining(3)
     setSeed(newSeed())
     setRunId(nextRunId)
@@ -103,6 +105,7 @@ function GoldMiner() {
     setCarry((prev) => prev + levelScore)
     // x2 is level-scoped: the next level starts at the normal multiplier.
     setGoldMultiplier(1)
+    setDiamondMultiplier(1)
     setLevel((prev) => prev + 1)
     setSeed(newSeed())
   }, [level])
@@ -170,6 +173,8 @@ function GoldMiner() {
           onQuit={handleQuit}
           goldMultiplier={goldMultiplier}
           onActivateGoldX2={() => setGoldMultiplier(2)}
+          diamondMultiplier={diamondMultiplier}
+          onActivateDiamondX2={() => setDiamondMultiplier(2)}
           bombsRemaining={bombsRemaining}
           onActivateBomb={() => setBombsRemaining((count) => count + 1)}
           onUseBomb={() => setBombsRemaining((count) => Math.max(0, count - 1))}

@@ -39,6 +39,7 @@ interface Snapshot {
   dynamite: number
   fastPullTimeLeft: number
   goldMultiplier: number
+  diamondMultiplier: number
   level: number
   canDrop: boolean
   hasLoad: boolean
@@ -53,6 +54,7 @@ function snapshotOf(s: GameState): Snapshot {
     dynamite: s.dynamite,
     fastPullTimeLeft: s.fastPullTimeLeft,
     goldMultiplier: s.goldMultiplier,
+    diamondMultiplier: s.diamondMultiplier,
     level: s.plan.level,
     canDrop: s.phase === "swing" && s.status === "playing",
     hasLoad: s.phase === "pull" && !!s.grabbed,
@@ -69,6 +71,8 @@ export function GameScreen({
   onQuit,
   goldMultiplier,
   onActivateGoldX2,
+  diamondMultiplier,
+  onActivateDiamondX2,
   bombsRemaining,
   onActivateBomb,
   onUseBomb,
@@ -81,6 +85,8 @@ export function GameScreen({
   onQuit: () => void
   goldMultiplier: number
   onActivateGoldX2: () => void
+  diamondMultiplier: number
+  onActivateDiamondX2: () => void
   bombsRemaining: number
   onActivateBomb: () => void
   onUseBomb: () => void
@@ -114,6 +120,7 @@ export function GameScreen({
   clearedRef.current = onCleared
   failedRef.current = onFailed
   gameRef.current.goldMultiplier = goldMultiplier
+  gameRef.current.diamondMultiplier = diamondMultiplier
   pausedRef.current = paused || outcome !== "none"
 
   useEffect(() => {
@@ -135,6 +142,7 @@ export function GameScreen({
     setOutcome("none")
     setPaused(false)
     gameRef.current.goldMultiplier = goldMultiplier
+    gameRef.current.diamondMultiplier = diamondMultiplier
     setHud(snapshotOf(gameRef.current))
   }, [level, seed])
 
@@ -149,6 +157,11 @@ export function GameScreen({
         throw new Error("2× Gold Rewards is already active for this run.")
       }
       onActivateGoldX2()
+    } else if (type === "diamond_x2") {
+      if (level < 18) throw new Error("2× Diamond Rewards is available from Level 18.")
+      if (diamondMultiplier >= 2) throw new Error("2× Diamond Rewards is already active for this level.")
+      gameRef.current.diamondMultiplier = 2
+      onActivateDiamondX2()
     } else if (type === "bomb_1") {
       gameRef.current.dynamite += 1
       gameRef.current.boosterBombs += 1
@@ -345,9 +358,9 @@ export function GameScreen({
 
   return (
     <main className="gm-app-bg gm-safe-bottom flex min-h-[100dvh] flex-col">
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-2 px-3 pb-3 pt-3">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-1.5 px-2 pb-2 pt-2">
         {/* HUD */}
-        <div className="rounded-2xl border-2 border-[color:var(--gm-line)] bg-card px-3 py-2.5 shadow-[0_4px_0_rgba(0,0,0,0.25)]">
+        <div className="rounded-2xl border-2 border-[color:var(--gm-line)] bg-card px-2.5 py-2 shadow-[0_4px_0_rgba(0,0,0,0.25)]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="gm-display rounded-lg bg-primary px-2.5 py-1 text-sm text-primary-foreground">
@@ -410,6 +423,9 @@ export function GameScreen({
             <div className="flex items-center gap-2">
               {hud.goldMultiplier > 1 ? (
                 <span className="rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">Gold ×2</span>
+              ) : null}
+              {hud.diamondMultiplier > 1 ? (
+                <span className="rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-accent-foreground">Diamond ×2</span>
               ) : null}
               {hud.fastPullTimeLeft > 0 ? (
                 <span className="gm-anim-pop flex items-center gap-1 rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-accent-foreground">
@@ -494,43 +510,54 @@ export function GameScreen({
           ) : null}
         </div>
 
-        {/* Controls: three Booster buttons occupy the former dedicated hook-control position.
-            Hook dropping remains available by tapping the mine canvas. */}
-        <div className="grid grid-cols-4 items-stretch gap-1.5">
+        {/* Compact Booster strip: reduced height gives the mine more vertical room. */}
+        <div className="grid grid-cols-5 items-stretch gap-1">
           <button
             type="button"
             onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("time_15s") }}
             disabled={outcome !== "none"}
-            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary px-1 py-2 text-center text-xs font-bold disabled:opacity-40"
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary px-0.5 py-1.5 text-center text-[10px] font-bold leading-tight disabled:opacity-40"
             aria-label="Get 15 extra seconds"
           >
-            <IconClock className="h-5 w-5" />
+            <IconClock className="h-4 w-4" />
             <span>+15s</span>
           </button>
           <button
             type="button"
             onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("gold_x2") }}
             disabled={outcome !== "none" || goldMultiplier >= 2}
-            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-primary px-1 py-2 text-center text-xs font-bold text-primary-foreground disabled:opacity-40"
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-[color:var(--gm-line)] bg-primary px-0.5 py-1.5 text-center text-[10px] font-bold leading-tight text-primary-foreground disabled:opacity-40"
             aria-label="Get double gold rewards"
           >
-            <IconSparkle className="h-5 w-5" />
+            <IconSparkle className="h-4 w-4" />
             <span>Gold ×2</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("diamond_x2") }}
+            disabled={outcome !== "none" || level < 18 || diamondMultiplier >= 2}
+            title={level < 18 ? "Unlocks at Level 18" : "Double diamond rewards"}
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-[color:var(--gm-line)] bg-accent px-0.5 py-1.5 text-center text-[10px] font-bold leading-tight text-accent-foreground disabled:opacity-40"
+            aria-label={level < 18 ? "Double diamond rewards unlocks at level 18" : "Get double diamond rewards"}
+          >
+            <IconSparkle className="h-4 w-4" />
+            <span>Diamond ×2</span>
+            {level < 18 ? <span className="text-[8px]">Lv.18</span> : null}
           </button>
           <button
             type="button"
             onClick={() => { setBoosterMessage(""); setPaused(true); setSelectedBooster("bomb_1") }}
             disabled={outcome !== "none"}
-            className="gm-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-[color:var(--gm-line)] bg-accent px-1 py-2 text-center text-xs font-bold text-accent-foreground disabled:opacity-40"
+            className="gm-press flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-[color:var(--gm-line)] bg-secondary px-0.5 py-1.5 text-center text-[10px] font-bold leading-tight disabled:opacity-40"
             aria-label="Get one extra bomb"
           >
-            <IconBomb className="h-5 w-5" />
+            <IconBomb className="h-4 w-4" />
             <span>+1 Bomb</span>
           </button>
           <Button
             size="lg"
             variant="accent"
-            className="min-w-0 flex-col gap-0 px-1 py-1"
+            className="min-w-0 flex-col gap-0 px-0.5 py-1"
             onPointerDown={(e) => {
               e.preventDefault()
               blast()
@@ -538,8 +565,8 @@ export function GameScreen({
             disabled={hud.dynamite <= 0 || !hud.hasLoad}
             aria-label={`Throw dynamite, ${hud.dynamite} left`}
           >
-            <IconBomb className="h-5 w-5" />
-            <span className="gm-nums text-xs">{hud.dynamite}</span>
+            <IconBomb className="h-4 w-4" />
+            <span className="gm-nums text-[10px]">{hud.dynamite}</span>
           </Button>
         </div>
       </div>

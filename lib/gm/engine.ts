@@ -49,6 +49,7 @@ export interface GameState {
   plan: LevelPlan
   score: number
   goldMultiplier: number
+  diamondMultiplier: number
   timeLeft: number
   dynamite: number
   baseDynamite: number
@@ -77,6 +78,7 @@ export function createGame(level: number, seed: number, bombsRemaining = 3): Gam
     plan,
     score: 0,
     goldMultiplier: 1,
+    diamondMultiplier: 1,
     timeLeft: plan.seconds,
     dynamite: Math.max(0, Math.floor(bombsRemaining)),
     baseDynamite: Math.max(0, Math.floor(bombsRemaining)),
@@ -203,7 +205,8 @@ function collect(s: GameState, item: MineItem) {
   else if (item.kind === "boar") emitSound(s, "boar")
 
   const isGold = item.kind === "gold_small" || item.kind === "gold_med" || item.kind === "gold_large"
-  const earned = item.points * (isGold ? s.goldMultiplier : 1)
+  const isDiamond = item.kind === "diamond" || item.carries
+  const earned = item.points * (isGold ? s.goldMultiplier : isDiamond ? s.diamondMultiplier : 1)
   s.score += earned
   if (item.kind === "diamond" || item.kind === "gold_large" || item.carries) {
     s.shake = Math.max(s.shake, 5)
