@@ -426,7 +426,13 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
               </Button>
             </div>
             <div className="border-t border-[color:var(--gm-line)] pt-3">
-              <Button className="w-full border border-green-500/30 bg-green-500/30 font-bold text-white shadow-md shadow-green-900/15 transition-colors hover:bg-green-700 focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2" onClick={() => { setPlayLimitOpen(false); onCasualPlay() }}>
+              <Button
+                className="w-full !border-green-500 !bg-green-600 font-bold !text-white shadow-md shadow-green-900/15 transition-colors hover:!bg-green-700 focus-visible:!ring-2 focus-visible:!ring-green-500 focus-visible:!ring-offset-2"
+                onClick={() => {
+                  setPlayLimitOpen(false);
+                  onCasualPlay();
+                }}
+              >
                 <IconPlay className="mr-2 h-4 w-4" />
                 Play for Fun · Unlimited
               </Button>
