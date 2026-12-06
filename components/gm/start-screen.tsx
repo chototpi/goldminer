@@ -290,15 +290,6 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
               <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (playAllowance.freeUsed / playAllowance.freeLimit) * 100)}%` }} />
             </div>
             {playAllowance.bonusAvailable > 0 ? <p className="text-[11px] text-foreground/60">Extra plays available: {playAllowance.bonusAvailable}</p> : null}
-            {playAllowance.freeUsed >= playAllowance.freeLimit ? (
-              <div className="pt-2">
-                <Button className="w-full" variant="secondary" onClick={onCasualPlay}>
-                  <IconPlay className="mr-2 h-4 w-4" />
-                  Play for Fun · Unlimited
-                </Button>
-                <p className="mt-1 text-center text-[10px] text-foreground/55">No leaderboard · No rewards · Starts at Level 1</p>
-              </div>
-            ) : null}
           </div>
         ) : loadingPlays ? <p className="-mt-2 text-center text-[11px] text-foreground/50">Loading daily plays…</p> : null}
 
@@ -435,7 +426,7 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
               </Button>
             </div>
             <div className="border-t border-[color:var(--gm-line)] pt-3">
-              <Button className="w-full" variant="secondary" onClick={() => { setPlayLimitOpen(false); onCasualPlay() }}>
+              <Button className="w-full border border-green-500/30 bg-green-600 font-bold text-white shadow-md shadow-green-900/15 transition-colors hover:bg-green-700 focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2" onClick={() => { setPlayLimitOpen(false); onCasualPlay() }}>
                 <IconPlay className="mr-2 h-4 w-4" />
                 Play for Fun · Unlimited
               </Button>
