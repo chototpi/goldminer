@@ -79,7 +79,7 @@ export function planFor(level: number): LevelPlan {
     target: 900 + Math.round(11000 * (1 - Math.exp(-(n - 1) / 12))),
     seconds: 75,
     dynamite: 3,
-    minY: Math.min(GROUND_Y + 150, GROUND_Y + 34 + (n - 1) * 8),
+    minY: GROUND_Y + 34,
   }
 }
 
