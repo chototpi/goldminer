@@ -156,11 +156,14 @@ export function buildMine(level: number, seed: number): MineItem[] {
   const diamonds = level >= 4
     ? 1 + Math.min(9, Math.floor(level / 2))
     : 0
-  const smallRocks = 1 + Math.min(3, Math.floor(level * 0.75))
-  const mediumRocks = 1 + Math.min(2, Math.floor(level / 3))
-  const largeRocks = 1 + Math.min(2, Math.floor(level / 5))
+  // Obstacles scale gradually with level to make later mines more demanding.
+  // Add one small rock from the start, then increase medium/large rocks at
+  // higher levels so the opening levels remain approachable.
+  const smallRocks = 2 + Math.min(3, Math.floor(level * 0.75))
+  const mediumRocks = 1 + Math.min(3, Math.floor(level / 3))
+  const largeRocks = 1 + Math.min(3, Math.floor(level / 5))
   const bags = 1 + Math.min(2, Math.floor(level / 3))
-  const barrels = Math.min(4, Math.floor(level / 2))
+  const barrels = Math.min(5, Math.floor(level / 2))
   const boars = level >= 3 ? 1 + Math.min(2, Math.floor((level - 3) / 3)) : 0
   
   const spawnList: ItemKind[] = []
