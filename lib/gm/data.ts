@@ -63,6 +63,7 @@ export const SWING_BASE = 1.45 // radians / second
 export const SWING_MAX_ANGLE = 1.24 // radians from straight down
 export const FAST_PULL_MULTIPLIER = 2.3
 export const BLAST_RADIUS = 62
+export const MINE_VALUE_TARGET_RATIO = 1.35
 
 export interface LevelPlan {
   level: number
@@ -124,24 +125,24 @@ export function buildMine(level: number, seed: number): MineItem[] {
   const rng = mulberry32(seed * 7919 + level * 104729)
   const items: MineItem[] = []
 
-  const fits = (x: number, y: number, r: number) => {
+  const fits = (x: number, y: number, r: number, spacing = 12) => {
     if (x - r < 14 || x + r > FIELD_W - 14) return false
     if (y - r < plan.minY || y + r > FIELD_H - 20) return false
     for (const it of items) {
       const dx = it.x - x
       const dy = it.y - y
-      if (Math.hypot(dx, dy) < it.r + r + 12) return false
+      if (Math.hypot(dx, dy) < it.r + r + spacing) return false
     }
     return true
   }
 
-  const place = (kind: ItemKind, deepBias = 0, carries = false) => {
+  const place = (kind: ItemKind, deepBias = 0, carries = false, maxTries = 90, spacing = 12) => {
     const r = ITEM_SPEC[kind].r
-    for (let tries = 0; tries < 90; tries += 1) {
+    for (let tries = 0; tries < maxTries; tries += 1) {
       const x = 20 + rng() * (FIELD_W - 40)
       const span = FIELD_H - 24 - plan.minY
       const t = deepBias > 0 ? plan.minY + span * (deepBias + rng() * (1 - deepBias)) : plan.minY + rng() * span
-      if (fits(x, t, r)) {
+      if (fits(x, t, r, spacing)) {
         items.push(makeItem(kind, x, t, carries))
         return true
       }
@@ -202,6 +203,44 @@ export function buildMine(level: number, seed: number): MineItem[] {
         break
       }
     }
+  }
+
+  // Keep the original shuffled placement for all planned objects. Only after
+  // obstacles and special objects have had their normal chance to spawn do we
+  // top up the mine's collectible value to 135% of the level target.
+  const collectibleKinds: ItemKind[] = level >= 4
+    ? ["gold_small", "gold_small", "gold_med", "gold_med", "gold_med", "gold_large", "gold_large", "diamond"]
+    : ["gold_small", "gold_small", "gold_med", "gold_med", "gold_med", "gold_large", "gold_large"]
+  const collectibleValue = () => items.reduce((total, item) => {
+    if (item.kind === "gold_small" || item.kind === "gold_med" || item.kind === "gold_large" || item.kind === "diamond") {
+      return total + item.points
+    }
+    return total
+  }, 0)
+  const requiredValue = Math.ceil(plan.target * MINE_VALUE_TARGET_RATIO)
+  let currentValue = collectibleValue()
+  let topUpCount = 0
+  const maxTopUps = 160
+
+  while (currentValue < requiredValue && topUpCount < maxTopUps) {
+    const kind = collectibleKinds[Math.floor(rng() * collectibleKinds.length)]
+    if (place(kind, 0, false, 300, 1)) {
+      currentValue += ITEM_SPEC[kind].points
+    } else {
+      // A failed placement means the remaining free area is becoming scarce.
+      // Retry a few alternate collectible sizes before giving up.
+      let placed = false
+      for (let i = 0; i < collectibleKinds.length; i += 1) {
+        const alternate = collectibleKinds[Math.floor(rng() * collectibleKinds.length)]
+        if (place(alternate, 0, false, 420, 1)) {
+          currentValue += ITEM_SPEC[alternate].points
+          placed = true
+          break
+        }
+      }
+      if (!placed) break
+    }
+    topUpCount += 1
   }
 
   return items
