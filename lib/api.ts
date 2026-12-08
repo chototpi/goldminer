@@ -32,7 +32,7 @@ export interface ApiError<T = unknown> extends Error {
 }
 
 let authToken: string | null = null;
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://chototpi.site/register-backend").replace(/\/$/, "");
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "https://chototpi.site/server").replace(/\/$/, "");
 
 const defaultHeaders: Record<string, string> = {
   "Content-Type": "application/json",
