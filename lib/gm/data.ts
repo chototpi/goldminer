@@ -63,7 +63,7 @@ export const SWING_BASE = 1.45 // radians / second
 export const SWING_MAX_ANGLE = 1.24 // radians from straight down
 export const FAST_PULL_MULTIPLIER = 2.3
 export const BLAST_RADIUS = 62
-export const MINE_VALUE_TARGET_RATIO = 1.35
+export const MINE_VALUE_TARGET_RATIO = 1.25
 
 export interface LevelPlan {
   level: number
@@ -77,7 +77,7 @@ export function planFor(level: number): LevelPlan {
   const n = Math.max(1, Math.min(999, Math.floor(level)))
   return {
     level: n,
-    target: 900 + Math.round(16000 * (1 - Math.exp(-(n - 1) / 18))),
+    target: 900 + Math.round(16000 * (1 - Math.exp(-(n - 1) / 16))),
     seconds: 75,
     dynamite: 3,
     minY: GROUND_Y + 34,
