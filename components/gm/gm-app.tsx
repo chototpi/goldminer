@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { GmProvider, useGm } from "@/contexts/gm-context"
 import { GameScreen } from "@/components/gm/game-screen"
 import { OverScreen } from "@/components/gm/over-screen"
@@ -23,7 +23,7 @@ function newRunId() {
 
 function GoldMiner() {
   const { ready, record, statsError, refreshStats } = useGm()
-  const { accessToken } = usePiAuth()
+  const { accessToken, reauthenticate, user } = usePiAuth()
   const [screen, setScreen] = useState<Screen>("start")
   const [playMode, setPlayMode] = useState<PlayMode>("ranked")
   const [level, setLevel] = useState(1)
@@ -45,8 +45,78 @@ function GoldMiner() {
   const pendingProgressRunIdRef = useRef<string | null>(null)
   const runStartedAt = useRef(Date.now())
   const scoreSubmittedRef = useRef(false)
+  const scoreSendingRef = useRef(false)
+  const pendingScoreKey = "goldminer_pending_score_v1"
   const bestsRef = useRef(record)
   bestsRef.current = record
+
+
+  const submitPendingScore = useCallback(async (payload: {
+    uid: string; runId: string; score: number; level: number; durationSeconds: number;
+  }) => {
+    if (scoreSendingRef.current || !accessToken || !user?.uid || String(payload.uid) !== String(user.uid)) return;
+    scoreSendingRef.current = true;
+    try {
+      // Verify the current Pi token before submitting the saved result.
+      try {
+        await api.get("/api/goldminer/me");
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (status !== 401) throw error;
+        await reauthenticate();
+      }
+
+      try {
+        const { data } = await api.post<{ success: boolean; recorded?: boolean; duplicate?: boolean }>(
+          "/api/goldminer/scores", payload
+        );
+        if (!data?.success || (!data.recorded && !data.duplicate)) throw new Error("Score submission was not confirmed");
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (status !== 401) {
+          // A duplicate run means the server may already have committed the score.
+          if (status !== 409) throw error;
+          // Ask the idempotent endpoint once more after backend duplicate handling.
+          const { data } = await api.post<{ success: boolean; recorded?: boolean; duplicate?: boolean }>(
+            "/api/goldminer/scores", payload
+          );
+          if (!data?.success) throw error;
+        } else {
+          await reauthenticate();
+          const { data } = await api.post<{ success: boolean; recorded?: boolean; duplicate?: boolean }>(
+            "/api/goldminer/scores", payload
+          );
+          if (!data?.success || (!data.recorded && !data.duplicate)) throw new Error("Score submission was not confirmed");
+        }
+      }
+
+      try { localStorage.removeItem(pendingScoreKey); } catch {}
+      setScoreSubmitStatus("saved");
+      await refreshStats();
+    } catch (error) {
+      // Keep the result locally; retry silently when the app next has a valid Pi sign-in.
+      console.warn("[Gold Miner] Score remains pending and will be retried:", error);
+      setScoreSubmitStatus("idle");
+    } finally {
+      scoreSendingRef.current = false;
+    }
+  }, [accessToken, user?.uid, reauthenticate, refreshStats]);
+
+  useEffect(() => {
+    if (!accessToken || !user?.uid) return;
+    try {
+      const raw = localStorage.getItem(pendingScoreKey);
+      if (!raw) return;
+      const pending = JSON.parse(raw);
+      if (pending?.uid && String(pending.uid) === String(user.uid) &&
+          typeof pending.runId === "string" && Number.isSafeInteger(pending.score)) {
+        setScoreSubmitStatus("saving");
+        void submitPendingScore(pending);
+      }
+    } catch (error) {
+      console.warn("[Gold Miner] Could not restore pending score:", error);
+    }
+  }, [accessToken, user?.uid, submitPendingScore]);
 
   const startRun = useCallback(async (mode: PlayMode = "ranked") => {
     if (!accessToken) return
@@ -151,24 +221,19 @@ function GoldMiner() {
         return
       }
 
-      setScoreSubmitStatus("saving")
-
-      void api.post<{ success: boolean; recorded?: boolean; error?: string }>("/api/goldminer/scores", {
+      const pendingPayload = {
+        uid: String(user?.uid || ""),
         runId,
         score: total,
         level: completedLevel,
         durationSeconds: Math.min(86400, Math.max(1, Math.round((Date.now() - runStartedAt.current) / 1000))),
-      }).then(async ({ data }) => {
-        if (!data?.success || !data.recorded) throw new Error(data?.error || "Score was not recorded")
-        setScoreSubmitStatus("saved")
-        // The database is the source of truth for personal bests and lifetime stats.
-        await refreshStats()
-      }).catch((error) => {
-        console.error("[Gold Miner] Score submission failed:", error)
-        setScoreSubmitStatus("failed")
-      })
+      }
+      // Persist before any network/auth request so a reload cannot discard the result.
+      try { localStorage.setItem(pendingScoreKey, JSON.stringify(pendingPayload)); } catch {}
+      setScoreSubmitStatus("saving")
+      if (pendingPayload.uid) void submitPendingScore(pendingPayload)
     },
-    [carry, level, runId, refreshStats, playMode],
+    [carry, level, runId, refreshStats, playMode, user?.uid, submitPendingScore],
   )
 
   const handleQuit = useCallback(() => {

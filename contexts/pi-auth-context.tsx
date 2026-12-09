@@ -5,6 +5,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useCallback,
   type ReactNode,
 } from "react";
 import { PI_NETWORK_CONFIG } from "@/lib/system-config";
@@ -40,6 +41,7 @@ interface PiAuthContextType {
   sdk: PiGameSdk | null;
   accessToken: string | null;
   reinitialize: () => Promise<void>;
+  reauthenticate: () => Promise<string>;
 }
 
 const PiAuthContext = createContext<PiAuthContextType | undefined>(undefined);
@@ -173,6 +175,45 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+
+  const reauthenticate = useCallback(async (): Promise<string> => {
+    if (typeof window === "undefined") throw new Error("Pi sign-in is unavailable");
+    await loadPiSDK();
+    if (!window.Pi) throw new Error("Pi SDK is unavailable");
+    window.Pi.init({ version: "2.0", sandbox: PI_NETWORK_CONFIG.SANDBOX });
+
+    let refreshedToken: string | null = null;
+    const auth = await window.Pi.authenticate(["username", "payments"], (payment) => {
+      if (!refreshedToken) return;
+      void recoverIncompleteBoosterPayment(refreshedToken, payment)
+        .then(async (recovered) => recovered || recoverIncompletePlayPayment(refreshedToken!, payment))
+        .catch((recoveryError) => console.error("[Gold Miner] Incomplete payment recovery failed:", recoveryError));
+    });
+    refreshedToken = auth?.accessToken || null;
+    if (!auth?.user?.uid || !auth?.accessToken) throw new Error("Pi re-authentication did not return valid credentials.");
+
+    // Never silently switch the active game to a different Pi account.
+    if (user?.uid && String(auth.user.uid) !== String(user.uid)) {
+      throw new Error("Pi account changed during re-authentication.");
+    }
+
+    const refreshedUser = {
+      uid: auth.user.uid,
+      username: auth.user.username || user?.username || "Miner",
+    };
+    setApiAuthToken(auth.accessToken);
+    setAccessToken(auth.accessToken);
+    setUser(refreshedUser);
+    setSdk({
+      user: refreshedUser,
+      accessToken: auth.accessToken,
+      createPayment: window.Pi.createPayment.bind(window.Pi),
+    });
+    setIsAuthenticated(true);
+    setHasError(false);
+    return auth.accessToken;
+  }, [user?.uid, user?.username]);
+
   const value: PiAuthContextType = {
     isAuthenticated,
     authMessage,
@@ -181,6 +222,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
     sdk,
     accessToken,
     reinitialize: initialize,
+    reauthenticate,
   };
 
   return <PiAuthContext.Provider value={value}>{children}</PiAuthContext.Provider>;
