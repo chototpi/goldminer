@@ -30,7 +30,13 @@ function getContext() {
 
 export function unlockGameSound() {
   const ctx = getContext()
-  if (ctx?.state === "suspended") void ctx.resume()
+  // Mobile browsers (especially iOS/Pi Browser) may reject or defer the
+  // first resume attempt. Keep retrying on subsequent user gestures.
+  if (ctx?.state === "suspended") {
+    void ctx.resume().catch(() => {
+      // A later user interaction will try to resume the context again.
+    })
+  }
 }
 
 export function setGameSoundEnabled(value: boolean) {

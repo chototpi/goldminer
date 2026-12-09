@@ -345,6 +345,7 @@ export function GameScreen({
       observer.disconnect()
       stopGameReel()
       window.removeEventListener("pointerdown", unlock)
+      window.removeEventListener("touchstart", unlock)
       window.removeEventListener("keydown", unlock)
     }
   }, [])
