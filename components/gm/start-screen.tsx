@@ -93,7 +93,7 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
   const [playAdStatus, setPlayAdStatus] = useState<RewardedAdStatus | null>(null)
   const [playAdBusy, setPlayAdBusy] = useState(false)
   const [playPurchaseMessage, setPlayPurchaseMessage] = useState("")
-  const { isAuthenticated, accessToken, sdk } = usePiAuth()
+  const { isAuthenticated, accessToken, sdk, reauthenticate } = usePiAuth()
   const fresh = record.games === 0
 
   useEffect(() => {
@@ -141,10 +141,15 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
   const buyExtraPlay = async () => {
     if (!sdk || playPurchaseBusy) return
     setPlayPurchaseBusy(true)
-    setPlayPurchaseMessage("Opening Pi payment…")
+    setPlayPurchaseMessage("Verifying Pi account…")
     try {
-      await purchaseExtraPlay(sdk)
-      const refreshed = await getPlayAllowance(sdk.accessToken)
+      // Refresh Pi authentication immediately before createPayment so a
+      // long-running game session cannot start a payment with an expired token.
+      const freshAccessToken = await reauthenticate()
+      setPlayPurchaseMessage("Opening Pi payment…")
+      const freshSdk = { ...sdk, accessToken: freshAccessToken }
+      await purchaseExtraPlay(freshSdk)
+      const refreshed = await getPlayAllowance(freshAccessToken)
       setPlayAllowance(refreshed)
       setPlayPurchaseMessage("Payment confirmed. One extra play has been added.")
       setPlayLimitOpen(false)

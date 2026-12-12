@@ -100,7 +100,7 @@ export function GameScreen({
   onUseBomb: () => void
   playMode: "ranked" | "casual"
 }) {
-  const { sdk, accessToken } = usePiAuth()
+  const { sdk, accessToken, reauthenticate } = usePiAuth()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [selectedBooster, setSelectedBooster] = useState<GoldMinerBoosterType | null>(null)
   const [boosterBusy, setBoosterBusy] = useState<"ad" | "payment" | null>(null)
@@ -222,17 +222,24 @@ export function GameScreen({
     setBoosterBusy("payment")
     setBoosterMessage("Opening Pi payment…")
     try {
+      // Refresh Pi authentication immediately before starting a new payment.
+      // Pi.authenticate returns the current AccessToken; the context also updates
+      // the shared API Authorization header and SDK state.
+      setBoosterMessage("Verifying Pi account…")
+      const freshAccessToken = await reauthenticate()
+
       // Recover a previously completed purchase if the app was interrupted
       // between Pi completion and the inventory-consume request.
-      let inventory = await getBoosterInventory(accessToken)
+      let inventory = await getBoosterInventory(freshAccessToken)
       if (inventory[type] < 1) {
-        await purchaseBooster(sdk, type)
-        inventory = await getBoosterInventory(accessToken)
+        const freshSdk = { ...sdk, accessToken: freshAccessToken }
+        await purchaseBooster(freshSdk, type)
+        inventory = await getBoosterInventory(freshAccessToken)
       }
       if (inventory[type] < 1) {
         throw new Error("Payment completed, but Booster delivery is still pending. Please retry this button; you will not be charged again for the credited item.")
       }
-      await consumeBooster(accessToken, type)
+      await consumeBooster(freshAccessToken, type)
       activateBooster(type)
     } catch (error) {
       setBoosterMessage(error instanceof Error ? error.message : "Pi payment failed.")
