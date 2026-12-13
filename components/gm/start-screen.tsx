@@ -237,15 +237,39 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
         walletAddress: walletAddress.trim(),
       })
       if (data.payoutStatus === "success" && data.status === "paid") {
+        const claimedPeriod = (data.period || previousPeriod) as RankingPeriod
+        const claimedPeriodKey = data.periodKey || completedPeriodKey
+        const claimedRank = Number(data.rank)
+        const claimedTxid = typeof data.txid === "string" ? data.txid : null
+
+        // Update the visible Previous Winners row immediately after a confirmed payout.
+        // This avoids waiting for the public-winners endpoint to be fetched again.
+        if (claimedTxid && Number.isFinite(claimedRank)) {
+          setWinners((current) => {
+            if (!current) return current
+            const periodWinners = current[claimedPeriod]
+            if (!periodWinners || periodWinners.periodKey !== claimedPeriodKey) return current
+            return {
+              ...current,
+              [claimedPeriod]: {
+                ...periodWinners,
+                winners: periodWinners.winners.map((winner) =>
+                  winner.rank === claimedRank ? { ...winner, txid: claimedTxid } : winner,
+                ),
+              },
+            }
+          })
+        }
+
         setClaimReceipt({
           claimId: data.claimId,
           withdrawId: data.withdrawId,
-          period: data.period || previousPeriod,
-          periodKey: data.periodKey || completedPeriodKey,
+          period: claimedPeriod,
+          periodKey: claimedPeriodKey,
           rank: data.rank,
           amountPi: data.amountPi,
           walletAddress: data.walletAddress || walletAddress.trim(),
-          txid: data.txid || null,
+          txid: claimedTxid,
           status: "paid",
           payoutStatus: "success",
         })
