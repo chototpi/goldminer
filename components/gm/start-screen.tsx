@@ -47,6 +47,8 @@ const PERIODS: { id: RankingPeriod; label: string }[] = [
   { id: "weekly", label: "Weekly" },
   { id: "monthly", label: "Monthly" },
 ]
+// Weekly ranking and reward logic stays available; only hide its selector in the UI.
+const VISIBLE_PERIODS = PERIODS.filter((item) => item.id !== "weekly")
 const PRIZES: Record<RankingPeriod, number[]> = {
   daily: [4, 2, 1],
   weekly: [20, 10, 5],
@@ -333,8 +335,8 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
             </div>
             <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Winners</span>
           </div>
-          <div className="mx-4 mt-4 grid grid-cols-3 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
-            {PERIODS.map((item) => (
+          <div className="mx-4 mt-4 grid grid-cols-2 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
+            {VISIBLE_PERIODS.map((item) => (
               <button key={item.id} type="button" onClick={() => setPreviousPeriod(item.id)} aria-pressed={previousPeriod === item.id}
                 className={`rounded-lg px-2 py-2.5 text-[10px] font-extrabold uppercase tracking-wide transition-all ${previousPeriod === item.id ? "bg-primary text-primary-foreground shadow-[0_2px_0_var(--gm-line)]" : "text-foreground/65 hover:bg-card hover:text-foreground"}`}>
                 {item.id === "daily" ? "Yesterday" : item.id === "weekly" ? "Last week" : "Last month"}
@@ -409,8 +411,8 @@ export function StartScreen({ record, statsError, onPlay, onCasualPlay, playErro
             </div>
             <span className="rounded-full border border-[color:var(--gm-line)] bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground/65">Live Top 100</span>
           </div>
-          <div className="mx-4 mt-4 grid grid-cols-3 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
-            {PERIODS.map((item) => (
+          <div className="mx-4 mt-4 grid grid-cols-2 rounded-xl border-2 border-[color:var(--gm-line)] bg-secondary p-1">
+            {VISIBLE_PERIODS.map((item) => (
               <button key={item.id} type="button" onClick={() => setPeriod(item.id)} aria-pressed={period === item.id}
                 className={`rounded-lg px-2 py-2.5 text-sm font-bold transition-all ${period === item.id ? "bg-primary text-primary-foreground shadow-[0_2px_0_var(--gm-line)]" : "text-foreground/65 hover:bg-card hover:text-foreground"}`}>
                 {item.label}
