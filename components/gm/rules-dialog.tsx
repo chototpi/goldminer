@@ -45,7 +45,7 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
           <TabsContent value="rewards" className="mt-4 flex flex-col gap-4">
             <Section title="Prizes">
-              <p>The Top 3 players in each Daily, Weekly and Monthly reward period are eligible for the announced Pi prizes.</p>
+              <p>The Top 3 players in each Daily and Monthly reward period are eligible for the announced Pi prizes.</p>
             </Section>
             <Section title="Score calculation">
               <p>Only scores from completed levels in ranked runs count. Scores are added together throughout each reward period.</p>
