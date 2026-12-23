@@ -384,6 +384,10 @@ function GoldMiner() {
           onUseBomb={() => setBombsRemaining((count) => Math.max(0, count - 1))}
           playMode={playMode}
           roundOptions={playMode === "challenge" ? { seconds: challengeFor().seconds, target: 100000000, challenge: true } : undefined}
+          challengeItem={playMode === "challenge" ? challengeFor().item : undefined}
+          challengeItemGoal={playMode === "challenge" ? challengeFor().itemGoal : undefined}
+          challengeTitle={playMode === "challenge" ? challengeFor().title : undefined}
+          challengeScoreGoal={playMode === "challenge" ? challengeFor().goalScore : undefined}
           onFinished={finishChallenge}
         />
       ) : null}
